@@ -56,19 +56,19 @@ jobs:
         uses: chainguard-actions/astral-sh-setup-uv@d074662c6bd48040f94d5f5eeae1479d285f0177 # v10.3.3
         with:
           enable-cache: true
-          version: "latest"
+          version: "0.13.7"
 
       - name: Install dependencies
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Run ruff check
-        run: uv run ruff check --output-format=github .
+        run: uv run --locked ruff check --output-format=github .
 
       - name: Run ruff format check
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
       - name: Run tests with coverage
-        run: uv run python -m pytest --cov=src/lib --cov-report=term --cov-report=xml
+        run: uv run --locked python -m pytest --cov=src/lib --cov-report=term --cov-report=xml
 
       - name: Upload coverage report
         if: always()
