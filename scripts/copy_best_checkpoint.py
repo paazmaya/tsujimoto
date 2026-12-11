@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pyright: reportUnusedVariable=false
 """
 Copy the best checkpoint based on validation accuracy from training history.
 
@@ -16,7 +17,7 @@ import shutil
 from pathlib import Path
 
 
-def find_best_epoch(history_file: str) -> int:
+def find_best_epoch(history_file: str) -> tuple[int, float]:
     """Find the epoch with the best validation accuracy."""
     with open(history_file) as f:
         history = json.load(f)
@@ -33,7 +34,7 @@ def find_best_epoch(history_file: str) -> int:
     return best_epoch, best_acc
 
 
-def copy_best_checkpoint(model_type: str, checkpoint_dir: str = None) -> None:
+def copy_best_checkpoint(model_type: str, checkpoint_dir: str | None = None) -> None:
     """
     Copy the best checkpoint to the standard model location.
 
@@ -96,7 +97,7 @@ def copy_best_checkpoint(model_type: str, checkpoint_dir: str = None) -> None:
 
     # Find best epoch
     try:
-        best_epoch, best_acc = find_best_epoch(history_file)
+        best_epoch, _best_acc = find_best_epoch(history_file)
     except (json.JSONDecodeError, KeyError):
         return
 

@@ -28,38 +28,14 @@ For variant-specific help:
 """
 
 import sys
+from collections.abc import Sized
 from pathlib import Path
+from typing import cast
 
 import click
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
-
-# Optional imports for existing training variants
-try:
-    from scripts import (
-        train_cnn_model,
-        train_hiercode,
-        train_hiercode_higita,
-        train_qat,
-        train_rnn,
-        train_vit,
-    )
-except ImportError:
-    # If individual training modules don't exist, create stub modules
-    class StubModule:
-        def __getattr__(self, name):
-            def stub(*args, **kwargs):
-                click.echo("Training module not configured. Please use train_modern.py instead.")
-
-            return stub
-
-    train_cnn_model = StubModule()
-    train_rnn = StubModule()
-    train_vit = StubModule()
-    train_qat = StubModule()
-    train_hiercode = StubModule()
-    train_hiercode_higita = StubModule()
 
 from scripts.training_args import COMMON_ARGS, IMAGE_ARGS
 
@@ -145,6 +121,7 @@ def _resolve_dataset_and_loaders(
     batch_size: int,
     num_classes_arg: int | None,
     sample_limit: int | None = None,
+    random_seed: int = 42,
 ):
     """Resolve dataset name, build train/validation DataLoaders, and infer num_classes."""
     from torch.utils.data import DataLoader, Subset
@@ -171,6 +148,7 @@ def _resolve_dataset_and_loaders(
             cache_dir=data_dir,
             num_workers=0,
             offline=True,
+            seed=random_seed,
         )
         num_classes = num_classes_arg or default_classes
         train_loader = loader.get_dataloader("train", batch_size=batch_size)
@@ -189,6 +167,7 @@ def _resolve_dataset_and_loaders(
             dataset_name=dataset_name,
             data_dir=resolved_dir,
             num_workers=0,
+            seed=random_seed,
         )
         num_classes = num_classes_arg or (getattr(loader, "num_classes", None) or default_classes)
         train_loader = loader.get_dataloader(batch_size=batch_size, split="train")
@@ -204,7 +183,10 @@ def _resolve_dataset_and_loaders(
 
     if sample_limit is not None and sample_limit > 0:
         train_ds = train_loader.dataset
-        limited_train = Subset(train_ds, list(range(min(len(train_ds), sample_limit))))
+        limited_train = Subset(
+            train_ds,
+            list(range(min(len(cast(Sized, train_ds)), sample_limit))),
+        )
         train_loader = DataLoader(limited_train, batch_size=batch_size, shuffle=True)
 
     return dataset_name, train_loader, val_loader, val_split, num_classes
@@ -269,8 +251,8 @@ def train(ctx, generate_metadata: bool = False):
     if generate_metadata:
         from src.lib.metadata_generator import DatasetMetadataManager
 
-        manager = DatasetMetadataManager(base_dir="dataset")
-        click.echo(f"Dataset metadata manager initialized for: {manager.base_dir}")
+        manager = DatasetMetadataManager(data_dir="dataset")
+        click.echo(f"Dataset metadata manager initialized for: {manager.data_dir}")
         return
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
@@ -310,6 +292,7 @@ def cnn(**kwargs):
     optimizer_name = kwargs.pop("optimizer", "adamw")
     scheduler_name = kwargs.pop("scheduler", "cosine")
     sample_limit = kwargs.pop("sample_limit", None)
+    random_seed = kwargs.pop("random_seed", 42)
     resume_from = kwargs.pop("resume_from", None)
     no_checkpoint = kwargs.pop("no_checkpoint", False)
     keep_last_n = kwargs.pop("keep_last_n", 5)
@@ -318,7 +301,12 @@ def cnn(**kwargs):
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         dataset_name, train_loader, val_loader, val_split, num_classes = (
             _resolve_dataset_and_loaders(
-                dataset_name_arg, data_dir, batch_size, num_classes_arg, sample_limit
+                dataset_name_arg,
+                data_dir,
+                batch_size,
+                num_classes_arg,
+                sample_limit,
+                random_seed,
             )
         )
         click.echo(f"Training CNN on dataset: {dataset_name}")
@@ -917,6 +905,10 @@ def qat(**kwargs):
 
         # Train with QAT enabled
         click.echo(f"Starting QAT training for {epochs} epochs...")
+        from src.lib.base_trainer import QATTrainer
+
+        if not isinstance(trainer, QATTrainer):
+            raise TypeError("The QAT command requires a QATTrainer")
         trainer.train(num_epochs=epochs, qat_enabled=True)
         click.echo("✓ Training completed successfully!")
     except Exception as e:
@@ -930,6 +922,116 @@ def qat(**kwargs):
 # ============================================================================
 # PHASE 1-6: Advanced Training Methods
 # ============================================================================
+
+
+@train.command()
+@add_common_options
+@add_image_options
+@click.option("--experiment-name", type=str, default=None, help="Stable run name")
+@click.option(
+    "--enhancement",
+    "enhancements",
+    multiple=True,
+    type=click.Choice(
+        [
+            "multi_prototypes",
+            "seal_augmentation",
+            "font_mmd",
+            "radical_verification",
+            "entropy_structure",
+            "lru_trajectory",
+        ]
+    ),
+    help="Repeat for each enhancement; omit for a baseline",
+)
+@click.option("--results-dir", type=click.Path(), default="experiments")
+@click.option(
+    "--backbone",
+    type=click.Choice(["cnn", "hiercode", "vit"]),
+    default="cnn",
+    show_default=True,
+)
+@click.option("--device", type=click.Choice(["auto", "cpu", "cuda", "mps"]), default="auto")
+@click.option("--font-path", "font_paths", multiple=True, type=click.Path(exists=True))
+@click.option("--class-mapping-path", type=click.Path(exists=True), default=None)
+@click.option("--structure-path", type=click.Path(exists=True), default=None)
+@click.option("--prototypes-per-class", type=int, default=4, show_default=True)
+@click.option("--prototype-sample-limit", type=int, default=128, show_default=True)
+@click.option("--font-alignment-weight", type=float, default=0.1, show_default=True)
+@click.option("--radical-top-k", type=int, default=20, show_default=True)
+@click.option("--radical-margin-threshold", type=float, default=0.05, show_default=True)
+@click.option("--seal-severity-min", type=float, default=0.2, show_default=True)
+@click.option("--seal-severity-max", type=float, default=0.8, show_default=True)
+@click.option("--seal-probability", type=float, default=0.7, show_default=True)
+@click.option(
+    "--eval-profile",
+    "evaluation_profiles",
+    multiple=True,
+    type=click.Choice(["clean", "seal"]),
+    help="Repeat to select explicit evaluation profiles",
+)
+def research(**kwargs):
+    """Run a reproducible baseline or research-enhancement ablation."""
+    from src.lib.config import ExperimentConfig
+    from src.lib.experiment_runner import run_experiment
+
+    dataset_name_arg = kwargs.pop("dataset_name", None)
+    data_dir = kwargs.pop("data_dir", "dataset")
+    batch_size = kwargs.pop("batch_size", 32)
+    num_classes_arg = kwargs.pop("num_classes", None)
+    sample_limit = kwargs.pop("sample_limit", None)
+    random_seed = kwargs.pop("random_seed", 42)
+    requested_device = kwargs.pop("device", "auto")
+    enhancements = tuple(kwargs.pop("enhancements", ()))
+    font_paths = tuple(kwargs.pop("font_paths", ()))
+    evaluation_profiles = tuple(kwargs.pop("evaluation_profiles", ())) or ("clean",)
+
+    dataset_name, train_loader, val_loader, _, num_classes = _resolve_dataset_and_loaders(
+        dataset_name_arg,
+        data_dir,
+        batch_size,
+        num_classes_arg,
+        sample_limit,
+        random_seed,
+    )
+    config = ExperimentConfig(
+        data_dir=data_dir,
+        num_classes=num_classes,
+        image_size=kwargs.pop("image_size", 64),
+        epochs=kwargs.pop("epochs", 30),
+        batch_size=batch_size,
+        learning_rate=kwargs.pop("learning_rate", 0.001),
+        optimizer=kwargs.pop("optimizer", "adamw"),
+        scheduler=kwargs.pop("scheduler", "cosine"),
+        random_seed=random_seed,
+        experiment_name=kwargs.pop("experiment_name", None),
+        enabled_enhancements=enhancements,
+        evaluation_profiles=evaluation_profiles,
+        results_dir=kwargs.pop("results_dir", "experiments"),
+        backbone=kwargs.pop("backbone", "cnn"),
+        prototypes_per_class=kwargs.pop("prototypes_per_class", 4),
+        prototype_sample_limit=kwargs.pop("prototype_sample_limit", 128),
+        font_paths=font_paths,
+        font_alignment_weight=kwargs.pop("font_alignment_weight", 0.1),
+        class_mapping_path=kwargs.pop("class_mapping_path", None),
+        structure_path=kwargs.pop("structure_path", None),
+        radical_top_k=kwargs.pop("radical_top_k", 20),
+        radical_margin_threshold=kwargs.pop("radical_margin_threshold", 0.05),
+        seal_severity_min=kwargs.pop("seal_severity_min", 0.2),
+        seal_severity_max=kwargs.pop("seal_severity_max", 0.8),
+        seal_probability=kwargs.pop("seal_probability", 0.7),
+    )
+    summary = run_experiment(
+        config,
+        train_loader,
+        val_loader,
+        dataset_name=dataset_name,
+        device=requested_device,
+    )
+    click.echo(
+        f"✓ {summary['run_name'] or 'run'} completed: "
+        f"Top-1={summary['final_validation_metrics']['top_1_accuracy']:.4f}"
+    )
 
 
 @train.command()
@@ -1409,57 +1511,6 @@ def restoration_pipeline(**kwargs):
     )
     trainer.train(num_epochs=epochs)
     click.echo("✓ Restoration Pipeline training completed successfully!")
-
-
-def _call_variant_main(variant_module, click_kwargs):
-    """Convert Click options to arguments namespace and call variant's training function.
-
-    Uses a registry pattern to dynamically dispatch to the correct training function,
-    making it easy to add new variants without modifying this function.
-    """
-
-    # Create a namespace-like object from Click kwargs
-    class Args:
-        pass
-
-    args = Args()
-    for key, value in click_kwargs.items():
-        setattr(args, key, value)
-
-    # Registry of training functions by module
-    # Maps module to its training function name
-    training_functions = {
-        "train_cnn_model": "train_cnn",
-        "train_hiercode": "train_hiercode",
-        "train_rnn": "train_rnn",
-        "train_vit": "train_vit",
-        "train_qat": "train_qat",
-        "train_hiercode_higita": "train_hiercode_higita",
-    }
-
-    # Get the module name from the imported module
-    module_name = variant_module.__name__.split(".")[-1]
-
-    # Get the function name from the registry
-    func_name = training_functions.get(module_name)
-
-    if func_name and hasattr(variant_module, func_name):
-        # Call the training function dynamically
-        getattr(variant_module, func_name)(args)
-    else:
-        # Fallback to main() for compatibility
-        sys.argv = [sys.argv[0]]
-        for key, value in click_kwargs.items():
-            if value is None or (isinstance(value, bool) and not value):
-                continue
-            arg_name = "--" + key.replace("_", "-")
-            if isinstance(value, bool):
-                sys.argv.append(arg_name)
-            else:
-                sys.argv.append(arg_name)
-                sys.argv.append(str(value))
-
-        variant_module.main()
 
 
 if __name__ == "__main__":

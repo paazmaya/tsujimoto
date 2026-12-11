@@ -12,8 +12,9 @@ Metadata: character code, Unicode mapping, script variant, quality score
 """
 
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 import numpy as np
 from PIL import Image
@@ -44,6 +45,7 @@ class KanjiDatasetV3Handler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("Kanji Dataset v3 download handled by download_research_datasets.py")
         logger.info("Dataset is downloaded from Hugging Face: Ayphoss/kanji-dataset-v3")
         dataset_path = output_dir / "kanji_dataset_v3"
@@ -144,7 +146,8 @@ class KanjiDatasetV3Handler(DatasetFormatHandler):
                             split="train",
                         )
 
-                        for item in dataset:
+                        for raw_item in dataset:
+                            item = cast(Mapping[str, Any], raw_item)
                             # Handle both PIL images and numpy arrays
                             if "image" in item:
                                 if hasattr(item["image"], "convert"):

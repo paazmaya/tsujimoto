@@ -48,6 +48,7 @@ class MCCDHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("MCCD download handled by download_research_datasets.py")
         dataset_path = output_dir / "mccd"
         dataset_path.mkdir(parents=True, exist_ok=True)

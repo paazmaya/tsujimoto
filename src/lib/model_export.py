@@ -109,8 +109,8 @@ class ModelExporter:
         logger.info(f"EXPORTING TO PYTORCH ({quantization})")
         logger.info("=" * 70)
 
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Quantize if needed
         export_model = self.model
@@ -120,8 +120,8 @@ class ModelExporter:
             export_model, quant_metadata = quantize_model(self.model, quantization, self.device)
 
         # Save model
-        torch.save(export_model.state_dict(), str(output_path))
-        exported_size = output_path.stat().st_size
+        torch.save(export_model.state_dict(), str(output_file))
+        exported_size = output_file.stat().st_size
 
         # Create metadata
         metadata = {
@@ -144,7 +144,7 @@ class ModelExporter:
 
         # Save metadata if requested
         if save_metadata:
-            metadata_path = output_path.with_suffix(".json")
+            metadata_path = output_file.with_suffix(".json")
             with open(metadata_path, "w", encoding="utf-8") as f:
                 json.dump(metadata, f, indent=2)
             logger.info(f"✓ Metadata saved: {metadata_path}")
@@ -153,7 +153,7 @@ class ModelExporter:
             self.original_size, exported_size, self.model_type, "pytorch", quantization
         )
 
-        return str(output_path), metadata
+        return str(output_file), metadata
 
     def export_onnx(
         self,
@@ -182,8 +182,8 @@ class ModelExporter:
         logger.info(f"EXPORTING TO ONNX ({quantization})")
         logger.info("=" * 70)
 
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Prepare model for ONNX
         export_model = self.model
@@ -204,8 +204,8 @@ class ModelExporter:
             # Export to ONNX
             torch.onnx.export(
                 export_model,
-                dummy_input,
-                str(output_path),
+                (dummy_input,),
+                str(output_file),
                 opset_version=opset_version,
                 do_constant_folding=True,
                 input_names=["input"],
@@ -217,8 +217,8 @@ class ModelExporter:
             )
 
             # Validate ONNX model
-            if validate_onnx_model(str(output_path)):
-                logger.info(f"✓ ONNX export successful: {output_path}")
+            if validate_onnx_model(str(output_file)):
+                logger.info(f"✓ ONNX export successful: {output_file}")
             else:
                 logger.warning("⚠ ONNX model may have validation issues")
 
@@ -226,7 +226,7 @@ class ModelExporter:
             logger.error(f"✗ ONNX export failed: {e}")
             raise
 
-        exported_size = output_path.stat().st_size
+        exported_size = output_file.stat().st_size
 
         # Create metadata
         metadata = {
@@ -246,7 +246,7 @@ class ModelExporter:
 
         # Save metadata if requested
         if save_metadata:
-            metadata_path = output_path.with_suffix(".json")
+            metadata_path = output_file.with_suffix(".json")
             with open(metadata_path, "w", encoding="utf-8") as f:
                 json.dump(metadata, f, indent=2)
             logger.info(f"✓ Metadata saved: {metadata_path}")
@@ -255,7 +255,7 @@ class ModelExporter:
             self.original_size, exported_size, self.model_type, "onnx", "float32"
         )
 
-        return str(output_path), metadata
+        return str(output_file), metadata
 
     def export_safetensors(
         self,
@@ -285,8 +285,8 @@ class ModelExporter:
             logger.info("   Install with: pip install safetensors")
             raise
 
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Quantize if needed
         export_model = self.model
@@ -309,9 +309,9 @@ class ModelExporter:
         }
 
         # Save with SafeTensors
-        save_file(clean_state_dict, str(output_path))
+        save_file(clean_state_dict, str(output_file))
 
-        exported_size = output_path.stat().st_size
+        exported_size = output_file.stat().st_size
 
         # Create metadata
         metadata = {
@@ -334,7 +334,7 @@ class ModelExporter:
 
         # Save metadata if requested
         if save_metadata:
-            metadata_path = output_path.with_suffix(".json")
+            metadata_path = output_file.with_suffix(".json")
             with open(metadata_path, "w", encoding="utf-8") as f:
                 json.dump(metadata, f, indent=2)
             logger.info(f"✓ Metadata saved: {metadata_path}")
@@ -343,7 +343,7 @@ class ModelExporter:
             self.original_size, exported_size, self.model_type, "safetensors", quantization
         )
 
-        return str(output_path), metadata
+        return str(output_file), metadata
 
     def export_gguf(
         self,
@@ -384,8 +384,8 @@ class ModelExporter:
                 f"Must be one of: {', '.join(self.GGUF_QUANTIZATION_OPTIONS)}"
             )
 
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Prepare model
         export_model = self.model.cpu()
@@ -477,11 +477,11 @@ class ModelExporter:
         if header_pad:
             combined_header.extend(b"\x00" * header_pad)
 
-        with open(output_path, "wb") as f:
+        with open(output_file, "wb") as f:
             f.write(combined_header)
             f.write(tensor_data_buf)
 
-        exported_size = output_path.stat().st_size
+        exported_size = output_file.stat().st_size
 
         # Create metadata
         metadata = {
@@ -501,7 +501,7 @@ class ModelExporter:
 
         # Save metadata if requested
         if save_metadata:
-            metadata_path = output_path.with_suffix(".json")
+            metadata_path = output_file.with_suffix(".json")
             with open(metadata_path, "w", encoding="utf-8") as f:
                 json.dump(metadata, f, indent=2)
             logger.info(f"✓ Metadata saved: {metadata_path}")
@@ -510,7 +510,7 @@ class ModelExporter:
             self.original_size, exported_size, self.model_type, "gguf", quantization
         )
 
-        return str(output_path), metadata
+        return str(output_file), metadata
 
     def export(
         self,

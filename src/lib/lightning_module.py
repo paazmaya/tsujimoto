@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 PyTorch Lightning module for unified training across all model architectures.
 

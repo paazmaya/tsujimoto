@@ -101,6 +101,12 @@ COMMON_ARGS = {
         default=None,
         help_text="Limit samples for testing",
     ),
+    "random_seed": ArgumentDefinition(
+        name="random_seed",
+        arg_type=int,
+        default=42,
+        help_text="Random seed for data splits and model training",
+    ),
     "resume_from": ArgumentDefinition(
         name="resume_from",
         arg_type=str,

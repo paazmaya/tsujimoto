@@ -8,7 +8,7 @@ with built-in validation, type safety, and schema generation.
 import json
 import logging
 from pathlib import Path
-from typing import Tuple, Union
+from typing import Literal, Tuple, Union
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -147,6 +147,33 @@ class OptimizationConfig(BaseModel):
         default="results",
         description="Directory for results",
     )
+    experiment_name: str | None = Field(
+        default="",
+        description="Stable experiment/run name used for result comparison",
+    )
+    enabled_enhancements: Tuple[
+        Literal[
+            "multi_prototypes",
+            "seal_augmentation",
+            "font_mmd",
+            "radical_verification",
+            "entropy_structure",
+            "lru_trajectory",
+        ],
+        ...,
+    ] = Field(default=(), description="Opt-in research enhancements")
+    evaluation_profiles: Tuple[str, ...] = Field(
+        default=("clean",),
+        description="Named evaluation profiles to run after training",
+    )
+    font_paths: Tuple[str, ...] = Field(
+        default=(),
+        description="Font files available to the optional font-alignment component",
+    )
+    structure_path: str | None = Field(
+        default="",
+        description="JSON file containing Unicode IDS/radical structure",
+    )
 
     @field_validator("data_dir", mode="before")
     @classmethod
@@ -169,6 +196,12 @@ class OptimizationConfig(BaseModel):
             "test_split": self.test_split,
             "optimizer": self.optimizer,
             "scheduler": self.scheduler,
+            "random_seed": self.random_seed,
+            "experiment_name": self.experiment_name,
+            "enabled_enhancements": list(self.enabled_enhancements),
+            "evaluation_profiles": list(self.evaluation_profiles),
+            "font_paths": list(self.font_paths),
+            "structure_path": self.structure_path,
         }
 
     def save(self, path: str) -> None:
@@ -190,6 +223,23 @@ class OptimizationConfig(BaseModel):
 
 class CNNConfig(OptimizationConfig):
     """Configuration for Lightweight CNN approach."""
+
+
+class ExperimentConfig(OptimizationConfig):
+    """Configuration shared by all opt-in research ablations."""
+
+    backbone: Literal["cnn", "hiercode", "vit"] = "cnn"
+    prototypes_per_class: int = Field(default=1, ge=1, le=16)
+    prototype_sample_limit: int = Field(default=128, ge=1)
+    seal_severity_min: float = Field(default=0.2, ge=0.0, le=1.0)
+    seal_severity_max: float = Field(default=0.8, ge=0.0, le=1.0)
+    seal_probability: float = Field(default=0.7, ge=0.0, le=1.0)
+    font_alignment_weight: float = Field(default=0.1, ge=0.0)
+    radical_top_k: int = Field(default=20, ge=2)
+    radical_margin_threshold: float = Field(default=0.05, ge=0.0)
+    trajectory_hidden_dim: int = Field(default=128, ge=16)
+    trajectory_embedding_dim: int = Field(default=128, ge=16)
+    class_mapping_path: str | None = Field(default="")
 
 
 class RNNConfig(OptimizationConfig):

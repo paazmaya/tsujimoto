@@ -170,8 +170,14 @@ class LightningTrainer:
         # Extract best model path
         if checkpoint_callback.best_model_path:
             self.best_model_path = checkpoint_callback.best_model_path
-            self.best_val_accuracy = checkpoint_callback.best_model_score.item()
-            self.best_epoch = checkpoint_callback.best_epoch
+            best_score = checkpoint_callback.best_model_score
+            if best_score is not None:
+                self.best_val_accuracy = float(best_score.item())
+            self.best_epoch = (
+                checkpoint_callback.best_model_path
+                and int(checkpoint_callback.best_model_path.split("epoch_")[-1].split("-")[0])
+                or 0
+            )
 
             logger.info(
                 f"Best model at epoch {self.best_epoch}: val_accuracy={self.best_val_accuracy:.4f}"

@@ -12,8 +12,9 @@ Metadata: character code, Unicode mapping, writing style variations
 """
 
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 import numpy as np
 from PIL import Image
@@ -44,6 +45,7 @@ class KanjiFulHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("Kanji Full download handled by download_research_datasets.py")
         logger.info("Dataset is downloaded from Hugging Face: epts/kanji-full")
         dataset_path = output_dir / "kanji_full"
@@ -142,7 +144,8 @@ class KanjiFulHandler(DatasetFormatHandler):
                             split="train",
                         )
 
-                        for item in dataset:
+                        for raw_item in dataset:
+                            item = cast(Mapping[str, Any], raw_item)
                             # Handle both PIL images and numpy arrays
                             if "image" in item:
                                 if hasattr(item["image"], "convert"):

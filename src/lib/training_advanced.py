@@ -29,6 +29,8 @@ from typing import Any, Dict, Optional
 import pytorch_lightning as pl
 import torch
 import torch.nn as nn
+from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
+from pytorch_lightning.loggers import TensorBoardLogger
 from pytorch_lightning.strategies import DDPStrategy
 
 from .lightning_trainer import LightningTrainer
@@ -113,22 +115,22 @@ class DistributedTrainer(LightningTrainer):
             accelerator="gpu" if self.num_gpus > 0 else "cpu",
             devices=self.num_gpus,
             num_nodes=self.num_nodes,
-            strategy=strategy,
+            strategy=strategy or "auto",
             callbacks=[
-                pl.callbacks.ModelCheckpoint(
+                ModelCheckpoint(
                     dirpath=str(self.checkpoint_dir),
                     filename="epoch_{epoch:03d}-val_acc_{val_accuracy:.3f}",
                     monitor="val_accuracy",
                     mode="max",
                     save_top_k=3,
                 ),
-                pl.callbacks.EarlyStopping(
+                EarlyStopping(
                     monitor="val_accuracy",
                     patience=early_stopping_patience,
                     mode="max",
                 ),
             ],
-            logger=pl.loggers.TensorBoardLogger(
+            logger=TensorBoardLogger(
                 save_dir=str(self.checkpoint_dir.parent),
                 name=self.model_type,
             ),

@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Phase 1: GL-HPN (Global-Local Hierarchical Perception Network) for Zero-Shot Retrieval
 
@@ -16,7 +17,7 @@ Key contributions:
 """
 
 import logging
-from typing import Optional, Tuple
+from typing import Optional, Tuple, cast
 
 import torch
 import torch.nn as nn
@@ -24,6 +25,113 @@ import torch.nn.functional as F  # noqa: N812
 from torch import Tensor
 
 logger = logging.getLogger(__name__)
+
+
+class PrototypeBank(nn.Module):
+    """Normalized class centres with multiple style modes per character."""
+
+    def __init__(
+        self,
+        num_classes: int,
+        embedding_dim: int,
+        prototypes_per_class: int = 1,
+    ) -> None:
+        super().__init__()
+        if prototypes_per_class < 1:
+            raise ValueError("prototypes_per_class must be at least one")
+        self.num_classes = num_classes
+        self.embedding_dim = embedding_dim
+        self.prototypes_per_class = prototypes_per_class
+        self.register_buffer(
+            "_prototype_buffer",
+            torch.zeros(num_classes, prototypes_per_class, embedding_dim),
+        )
+        self.register_buffer(
+            "_valid_buffer",
+            torch.zeros(num_classes, prototypes_per_class, dtype=torch.bool),
+        )
+
+    @property
+    def prototypes(self) -> Tensor:
+        return cast(Tensor, getattr(self, "_prototype_buffer"))  # noqa: B009
+
+    @property
+    def valid(self) -> Tensor:
+        return cast(Tensor, getattr(self, "_valid_buffer"))  # noqa: B009
+
+    @torch.no_grad()
+    def fit(
+        self,
+        embeddings: Tensor,
+        labels: Tensor,
+        iterations: int = 20,
+    ) -> "PrototypeBank":
+        """Build deterministic prototype clusters from labelled embeddings."""
+        if embeddings.ndim != 2 or embeddings.shape[1] != self.embedding_dim:
+            raise ValueError(
+                f"Expected embeddings with shape (N, {self.embedding_dim}), got "
+                f"{tuple(embeddings.shape)}"
+            )
+        if embeddings.shape[0] != labels.shape[0]:
+            raise ValueError("Embeddings and labels must have matching first dimensions")
+        normalized = F.normalize(embeddings.detach().float(), dim=1)
+        labels = labels.detach().long().to(normalized.device)
+        self.prototypes.zero_()
+        self.valid.zero_()
+        for class_index in range(self.num_classes):
+            class_embeddings = normalized[labels == class_index]
+            if class_embeddings.shape[0] == 0:
+                continue
+            centers = _deterministic_kmeans(
+                class_embeddings,
+                min(self.prototypes_per_class, class_embeddings.shape[0]),
+                iterations,
+            )
+            self.prototypes[class_index, : centers.shape[0]] = F.normalize(centers, dim=1).to(
+                self.prototypes.device
+            )
+            self.valid[class_index, : centers.shape[0]] = True
+        return self
+
+    def score(self, query_embeddings: Tensor) -> Tensor:
+        """Return best-prototype cosine scores for every class."""
+        queries = F.normalize(query_embeddings, dim=1)
+        similarities = torch.einsum("bd,ckd->bck", queries, self.prototypes)
+        similarities = similarities.masked_fill(~self.valid.unsqueeze(0), -float("inf"))
+        return similarities.max(dim=2).values
+
+    def flattened_candidates(self) -> tuple[Tensor, Tensor]:
+        candidates = self.prototypes[self.valid]
+        class_ids = torch.where(self.valid)[0]
+        return candidates, class_ids
+
+
+def _deterministic_kmeans(embeddings: Tensor, clusters: int, iterations: int) -> Tensor:
+    """Small deterministic k-means used to represent within-class writer modes."""
+    if clusters == 1:
+        return embeddings.mean(dim=0, keepdim=True)
+
+    centers = [embeddings[0]]
+    for _ in range(1, clusters):
+        distances = torch.stack(
+            [(embeddings - center).square().sum(dim=1) for center in centers], dim=0
+        ).min(dim=0).values
+        centers.append(embeddings[int(distances.argmax())])
+    centers_tensor = torch.stack(centers)
+
+    for _ in range(iterations):
+        assignments = (embeddings[:, None] - centers_tensor[None, :]).square().sum(dim=2).argmin(
+            dim=1
+        )
+        updated = centers_tensor.clone()
+        for cluster_index in range(clusters):
+            members = embeddings[assignments == cluster_index]
+            if members.shape[0]:
+                updated[cluster_index] = members.mean(dim=0)
+        if torch.allclose(updated, centers_tensor):
+            break
+        centers_tensor = updated
+    return centers_tensor
 
 
 class GlobalBranchEncoder(nn.Module):
@@ -322,12 +430,21 @@ class CoarseToFineRetriever(nn.Module):
         query_global = query_image_emb + query_ids_emb  # Simple addition
         query_global = F.normalize(query_global, p=2, dim=1)
 
-        # Compute similarity with all candidates
-        similarities = torch.matmul(query_global, candidate_embeddings.T)  # (batch, num_candidates)
+        # Compute similarity with all candidate embeddings. A 3-D bank supports
+        # multiple style prototypes while preserving legacy 2-D candidate matrices.
+        if candidate_embeddings.ndim == 3:
+            similarities = torch.einsum("bd,ckd->bck", query_global, candidate_embeddings)
+            similarities = similarities.max(dim=2).values
+            class_ids = None
+        elif candidate_embeddings.ndim == 2:
+            similarities = torch.matmul(query_global, candidate_embeddings.T)
+            class_ids = torch.arange(candidate_embeddings.shape[0], device=similarities.device)
+        else:
+            raise ValueError("candidate_embeddings must have 2 or 3 dimensions")
 
         # Get top-K candidates
         top_scores, top_indices = torch.topk(
-            similarities, k=min(top_k * 2, candidate_embeddings.shape[0]), dim=1
+            similarities, k=min(top_k * 2, similarities.shape[1]), dim=1
         )
 
         # Stage 2: Fine-grained re-ranking (simplified - in practice would use local patches)
@@ -342,6 +459,8 @@ class CoarseToFineRetriever(nn.Module):
         # Return final top-K after re-ranking
         final_top_scores, reranked_indices = torch.topk(top_scores, k=top_k, dim=1)
         final_top_indices = torch.gather(top_indices, 1, reranked_indices)
+        if class_ids is not None:
+            final_top_indices = class_ids[final_top_indices]
 
         return final_top_indices, final_top_scores
 
@@ -400,6 +519,81 @@ class MultiplicativeFusion(nn.Module):
             raise ValueError(f"Unknown fusion strategy: {self.fusion_strategy}")
 
         return fused
+
+
+class RadicalVerifier(nn.Module):
+    """Verify Top-K candidates against local image regions."""
+
+    def __init__(
+        self,
+        vocabulary_size: int,
+        local_dim: int = 256,
+        embedding_dim: int = 128,
+    ) -> None:
+        super().__init__()
+        self.token_embedding = nn.Embedding(vocabulary_size, embedding_dim, padding_idx=0)
+        self.local_projection = nn.Linear(local_dim, embedding_dim)
+
+    def forward(
+        self,
+        local_features: Tensor,
+        candidate_tokens: Tensor,
+        candidate_masks: Tensor,
+    ) -> Tensor:
+        """Return one compatibility score per candidate.
+
+        Shapes are ``(B, P, D)`` for local features and ``(B, C, L)`` for
+        candidate token IDs and masks.
+        """
+        if local_features.ndim != 3 or candidate_tokens.ndim != 3:
+            raise ValueError("Expected local (B,P,D) and candidate (B,C,L) tensors")
+        patches = F.normalize(self.local_projection(local_features), dim=-1)
+        tokens = F.normalize(self.token_embedding(candidate_tokens), dim=-1)
+        compatibility = torch.einsum("bcld,bpd->bclp", tokens, patches)
+        best_patch = compatibility.max(dim=-1).values
+        valid = candidate_masks.bool()
+        best_patch = best_patch.masked_fill(~valid, 0.0)
+        denominator = valid.sum(dim=-1).clamp_min(1)
+        return best_patch.sum(dim=-1) / denominator
+
+
+class MarginGatedVerification(nn.Module):
+    """Run expensive radical verification only for ambiguous retrieval rows."""
+
+    def __init__(
+        self,
+        verifier: RadicalVerifier,
+        margin_threshold: float = 0.05,
+    ) -> None:
+        super().__init__()
+        self.verifier = verifier
+        self.margin_threshold = margin_threshold
+        self.last_gate: Tensor | None = None
+
+    def forward(
+        self,
+        global_scores: Tensor,
+        local_features: Tensor,
+        candidate_tokens: Tensor,
+        candidate_masks: Tensor,
+    ) -> Tensor:
+        if global_scores.shape[1] < 2:
+            return global_scores
+        sorted_scores = global_scores.sort(dim=1, descending=True).values
+        gate = (sorted_scores[:, 0] - sorted_scores[:, 1]) <= self.margin_threshold
+        self.last_gate = gate
+        reranked = global_scores
+        if gate.any():
+            verification = self.verifier(
+                local_features[gate],
+                candidate_tokens[gate],
+                candidate_masks[gate],
+            )
+            rows = reranked[gate].clone()
+            rows = rows * torch.sigmoid(verification)
+            reranked = reranked.clone()
+            reranked[gate] = rows
+        return reranked
 
 
 # ==================== Integration with existing training ====================

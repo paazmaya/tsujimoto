@@ -17,7 +17,7 @@ Key contributions:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, cast
 
 import numpy as np
 import torch
@@ -358,6 +358,180 @@ class StrokeRNNEncoder(nn.Module):
         character_embedding = stroke_embeddings.mean(dim=0)  # (embedding_dim,)
 
         return stroke_embeddings, character_embedding
+
+
+class SlidingWindowPathSignature(nn.Module):
+    """Rotation-tolerant local signatures for normalized pen trajectories."""
+
+    def __init__(self, window_size: int = 8) -> None:
+        super().__init__()
+        if window_size < 2:
+            raise ValueError("window_size must be at least two")
+        self.window_size = window_size
+
+    def forward(self, coordinates: Tensor, lengths: Tensor) -> tuple[Tensor, Tensor]:
+        if coordinates.ndim != 3 or coordinates.shape[-1] < 2:
+            raise ValueError("Expected trajectories shaped (batch, points, features)")
+        batch, max_points, _ = coordinates.shape
+        lengths = lengths.long().clamp(max=max_points)
+        windows = max(max_points - self.window_size + 1, 1)
+        features = coordinates.new_zeros(batch, windows, 5)
+        valid = torch.zeros(batch, windows, dtype=torch.bool, device=coordinates.device)
+        for start in range(windows):
+            end = min(start + self.window_size, max_points)
+            point_window = coordinates[:, start:end, :2]
+            increments = point_window[:, 1:] - point_window[:, :-1]
+            pen_down = (
+                coordinates[:, start + 1 : end, 2]
+                if coordinates.shape[-1] > 2
+                else torch.ones_like(increments[..., 0])
+            )
+            active_increments = increments * pen_down.unsqueeze(-1)
+            displacement = active_increments.sum(dim=1)
+            segment_lengths = active_increments.norm(dim=-1)
+            path_length = segment_lengths.sum(dim=1)
+            cross = (
+                (
+                    point_window[:, :-1, 0] * point_window[:, 1:, 1]
+                    - point_window[:, :-1, 1] * point_window[:, 1:, 0]
+                )
+                * pen_down
+            )
+            features[:, start, 0] = displacement.norm(dim=1)
+            features[:, start, 1] = path_length
+            features[:, start, 2] = cross.abs().sum(dim=1)
+            features[:, start, 3] = (
+                features[:, start, 0] / path_length.clamp_min(1e-6)
+            )
+            features[:, start, 4] = segment_lengths.std(dim=1, unbiased=False)
+            valid[:, start] = (lengths > start) & (pen_down.sum(dim=1) > 0)
+        return features, valid
+
+
+class LinearRecurrentUnit(nn.Module):
+    """Stable diagonal recurrent encoder with LRU-style decoupled state updates."""
+
+    def __init__(
+        self,
+        input_dim: int,
+        hidden_dim: int,
+        output_dim: int | None = None,
+        num_layers: int = 2,
+    ) -> None:
+        super().__init__()
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+        self.num_layers = num_layers
+        self.input_projection = nn.Linear(input_dim, hidden_dim)
+        self.decay_logits = nn.ParameterList(
+            [nn.Parameter(torch.linspace(-2, 2, hidden_dim)) for _ in range(num_layers)]
+        )
+        self.gains = nn.ParameterList(
+            [nn.Parameter(torch.ones(hidden_dim)) for _ in range(num_layers)]
+        )
+        self.norms = nn.ModuleList([nn.LayerNorm(hidden_dim) for _ in range(num_layers)])
+        self.output_projection = nn.Linear(hidden_dim, output_dim or hidden_dim)
+
+    def forward(self, sequence: Tensor, mask: Tensor) -> tuple[Tensor, Tensor]:
+        if sequence.ndim != 3 or mask.shape != sequence.shape[:2]:
+            raise ValueError("Expected sequence (B,T,D) and mask (B,T)")
+        value = torch.tanh(self.input_projection(sequence))
+        states: list[Tensor] = []
+        for layer in range(self.num_layers):
+            decay = torch.sigmoid(self.decay_logits[layer]).clamp(0.01, 0.99)
+            state = torch.zeros(
+                value.shape[0],
+                self.hidden_dim,
+                device=value.device,
+                dtype=value.dtype,
+            )
+            layer_outputs = []
+            for step in range(value.shape[1]):
+                active = mask[:, step].unsqueeze(-1)
+                proposed = decay * state + self.gains[layer] * value[:, step]
+                state = torch.where(active, proposed, state)
+                layer_outputs.append(state)
+            value = self.norms[layer](torch.stack(layer_outputs, dim=1) + value)
+            states.append(state)
+        output = self.output_projection(value)
+        return output, self.output_projection(states[-1])
+
+
+class TrajectoryLRUEncoder(nn.Module):
+    """Path-signature and LRU character embedding with real pen-sequence input."""
+
+    def __init__(
+        self,
+        trajectory_feature_dim: int = 3,
+        signature_window: int = 8,
+        hidden_dim: int = 128,
+        embedding_dim: int = 128,
+        num_layers: int = 2,
+    ) -> None:
+        super().__init__()
+        del trajectory_feature_dim
+        self.signature = SlidingWindowPathSignature(signature_window)
+        self.recurrent = LinearRecurrentUnit(
+            input_dim=5,
+            hidden_dim=hidden_dim,
+            output_dim=embedding_dim,
+            num_layers=num_layers,
+        )
+
+    def forward(self, trajectories: Tensor, lengths: Tensor) -> Tensor:
+        signatures, signature_mask = self.signature(trajectories, lengths)
+        _, pooled = self.recurrent(signatures, signature_mask)
+        return pooled
+
+
+class TrajectoryLRUClassifier(nn.Module):
+    """Classify real trajectories, optionally fused with image features."""
+
+    expects_evaluation_batch = True
+
+    def __init__(
+        self,
+        num_classes: int,
+        trajectory_embedding_dim: int = 128,
+        image_backbone: nn.Module | None = None,
+        image_feature_dim: int = 512,
+    ) -> None:
+        super().__init__()
+        self.trajectory_encoder = TrajectoryLRUEncoder(
+            embedding_dim=trajectory_embedding_dim
+        )
+        self.image_backbone = image_backbone
+        self.image_projection = (
+            nn.Linear(image_feature_dim, trajectory_embedding_dim)
+            if image_backbone is not None
+            else None
+        )
+        fusion_dim = trajectory_embedding_dim * (2 if image_backbone is not None else 1)
+        self.classifier = nn.Linear(fusion_dim, num_classes)
+
+    def forward(self, batch):
+        if batch.trajectories is None or batch.trajectory_lengths is None:
+            raise ValueError("LRU trajectory training requires real trajectory data")
+        trajectory_features = self.trajectory_encoder(
+            batch.trajectories, batch.trajectory_lengths
+        )
+        if self.image_backbone is not None and self.image_projection is not None:
+            if hasattr(self.image_backbone, "forward_features"):
+                feature_projection = cast(
+                    Callable[[Tensor], Tensor],
+                    getattr(self.image_backbone, "forward_features"),  # noqa: B009
+                )
+                image_features = feature_projection(batch.images)
+            else:
+                image_features = self.image_backbone(batch.images).flatten(1)
+            trajectory_features = torch.cat(
+                (
+                    trajectory_features,
+                    self.image_projection(image_features.flatten(1)),
+                ),
+                dim=1,
+            )
+        return self.classifier(trajectory_features)
 
 
 class StrokeAttentionModule(nn.Module):

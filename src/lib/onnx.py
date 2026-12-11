@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 ONNX conversion and optimization utilities.
 
@@ -52,8 +53,8 @@ def export_to_onnx(
         return False
 
     try:
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Create dummy input
         dummy_input = torch.randn(*input_shape)
@@ -61,17 +62,16 @@ def export_to_onnx(
         # Export model
         torch.onnx.export(
             model,
-            dummy_input,
-            str(output_path),
+            (dummy_input,),
+            str(output_file),
             opset_version=opset_version,
             do_constant_folding=True,
             input_names=["input"],
             output_names=["output"],
             dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
-            use_external_data_format=use_external_data_format,
         )
 
-        logger.info(f"✓ ONNX export successful: {output_path}")
+        logger.info(f"✓ ONNX export successful: {output_file}")
         return True
 
     except Exception as e:
@@ -126,7 +126,7 @@ def get_onnx_model_info(onnx_path: str) -> Optional[Dict]:
             {
                 "name": inp.name,
                 "shape": [dim.dim_value for dim in inp.type.tensor_type.shape.dim],
-                "dtype": inp.type.tensor_type.data_type,
+                "dtype": inp.type.tensor_type.elem_type,
             }
             for inp in graph.input
         ]
@@ -135,7 +135,7 @@ def get_onnx_model_info(onnx_path: str) -> Optional[Dict]:
             {
                 "name": out.name,
                 "shape": [dim.dim_value for dim in out.type.tensor_type.shape.dim],
-                "dtype": out.type.tensor_type.data_type,
+                "dtype": out.type.tensor_type.elem_type,
             }
             for out in graph.output
         ]

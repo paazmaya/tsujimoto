@@ -44,6 +44,7 @@ class DKDSHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("DKDS download handled by download_research_datasets.py")
         dataset_path = output_dir / "dkds"
         dataset_path.mkdir(parents=True, exist_ok=True)

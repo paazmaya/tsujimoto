@@ -474,15 +474,15 @@ class ResearchDatasetMetadataGenerator:
         """
         manifest = self.registry.get_info(dataset_id)
         if manifest:
-            return manifest.model_dump()
+            return manifest
         return None
 
     def find_datasets_by_tag(self, tag: str) -> List[str]:
         """Find all datasets with a specific tag."""
         manifests = self.registry.search(tag)
-        return [m.dataset_id for m in manifests]
+        return [m.get("dataset_id", "") for m in manifests if m.get("dataset_id")]
 
     def find_datasets_by_language(self, language: str) -> List[str]:
         """Find all datasets supporting a specific language."""
         manifests = self.registry.search_by_language(language)
-        return [m.dataset_id for m in manifests]
+        return [m.get("dataset_id", "") for m in manifests if m.get("dataset_id")]

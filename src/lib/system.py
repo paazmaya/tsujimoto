@@ -11,7 +11,7 @@ import sys
 import tarfile
 import zipfile
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Literal
 
 import psutil
 import torch
@@ -35,7 +35,7 @@ def _is_within_directory(base_dir: Path, target_path: Path) -> bool:
 def safe_extract_tar(
     archive_path: Path,
     extract_dir: Path,
-    mode: str = "r:*",
+    mode: Literal["r:*", "r:gz", "r:bz2", "r:xz"] = "r:*",
     max_total_bytes: int = DEFAULT_MAX_EXTRACT_BYTES,
 ) -> Path:
     """

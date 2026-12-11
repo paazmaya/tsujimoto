@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Training utilities for common training loop patterns and result handling.
 

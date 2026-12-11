@@ -30,6 +30,8 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from src.lib.dataset_handlers import PreprocessingConfig
+
 from scripts.handlers import (
     ChroniclesOCRHandler,
     DKDSHandler,
@@ -38,7 +40,6 @@ from scripts.handlers import (
     MegaHan97KHandler,
     StrokeDatabaseHandler,
 )
-from src.lib.dataset_handlers import PreprocessingConfig
 from src.lib.logging_utils import setup_logger
 
 logger = setup_logger(__name__)
@@ -189,8 +190,10 @@ class ResearchDatasetProcessor:
         logger.info("\n⚙️  Processing records...")
         x_chunks = []
         y_chunks = []
+        trajectory_chunks = []
         current_chunk_x = []
         current_chunk_y = []
+        current_chunk_trajectories = []
 
         for i, record in enumerate(tqdm(records, desc="Processing", unit="sample")):
             try:
@@ -208,13 +211,16 @@ class ResearchDatasetProcessor:
 
                 current_chunk_x.append(image_flat)
                 current_chunk_y.append(parsed["label"])
+                current_chunk_trajectories.append(parsed.get("trajectory"))
 
                 # Save chunk if full
                 if len(current_chunk_y) >= self.chunk_size:
                     x_chunks.append(np.array(current_chunk_x, dtype=np.float32))
                     y_chunks.append(np.array(current_chunk_y, dtype=np.int64))
+                    trajectory_chunks.append(list(current_chunk_trajectories))
                     current_chunk_x = []
                     current_chunk_y = []
+                    current_chunk_trajectories = []
 
             except Exception as e:
                 logger.warning(f"Failed to process record {i}: {e}")
@@ -223,6 +229,7 @@ class ResearchDatasetProcessor:
         if current_chunk_y:
             x_chunks.append(np.array(current_chunk_x, dtype=np.float32))
             y_chunks.append(np.array(current_chunk_y, dtype=np.int64))
+            trajectory_chunks.append(list(current_chunk_trajectories))
 
         # Save chunks
         logger.info(f"\n💾 Saving {len(x_chunks)} chunks...")
@@ -234,7 +241,28 @@ class ResearchDatasetProcessor:
             )
         ):
             chunk_file = output_dataset_dir / f"{dataset_name}_chunk_{chunk_idx:03d}.npz"
-            np.savez_compressed(chunk_file, X=_x, y=y)
+            chunk_trajectories = trajectory_chunks[chunk_idx]
+            if chunk_trajectories and all(item is not None for item in chunk_trajectories):
+                lengths = np.array(
+                    [len(item) for item in chunk_trajectories], dtype=np.int64
+                )
+                max_points = int(lengths.max())
+                padded = np.zeros(
+                    (len(chunk_trajectories), max_points, 3),
+                    dtype=np.float32,
+                )
+                for row, trajectory in enumerate(chunk_trajectories):
+                    normalized = np.asarray(trajectory, dtype=np.float32)
+                    padded[row, : len(normalized)] = normalized[:, :3]
+                np.savez_compressed(
+                    chunk_file,
+                    X=_x,
+                    y=y,
+                    trajectories=padded,
+                    trajectory_lengths=lengths,
+                )
+            else:
+                np.savez_compressed(chunk_file, X=_x, y=y)
 
         # Save metadata
         logger.info("\n📝 Saving metadata...")
@@ -255,6 +283,14 @@ class ResearchDatasetProcessor:
                 "test": 0.1,
             },
             "num_chunks": len(x_chunks),
+            "has_trajectories": bool(
+                trajectory_chunks
+                and all(
+                    item is not None
+                    for chunk in trajectory_chunks
+                    for item in chunk
+                )
+            ),
             "chunk_files": [f"{dataset_name}_chunk_{i:03d}.npz" for i in range(len(x_chunks))],
         }
 

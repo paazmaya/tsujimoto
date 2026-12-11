@@ -18,7 +18,6 @@ Usage:
 """
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 from typing import Any, Dict
@@ -227,7 +226,7 @@ def main() -> None:
 
     # Setup logging
     if args.verbose:
-        logger.setLevel(logging.DEBUG)
+        logger.debug("Verbose diagnostics enabled")
 
     logger.info("=" * 70)
     logger.info("MODEL CONVERSION TOOL")

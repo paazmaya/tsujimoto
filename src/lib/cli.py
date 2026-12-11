@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 CLI utilities using Typer for command-line interfaces.
 

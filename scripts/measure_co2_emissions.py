@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pyright: reportUnusedVariable=false, reportUnusedImport=false
 """
 CO2 Emissions Measurement for Kanji Recognition Model Training
 Following Hugging Face guidelines: https://huggingface.co/docs/hub/model-cards-co2

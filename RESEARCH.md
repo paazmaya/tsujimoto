@@ -109,16 +109,15 @@ Clean character benchmarks do not represent archival conditions. Fading, stains,
 - DKDS demonstrates that recognition quality depends on document restoration and object detection before classification.
 - The [DKDS project page and code repository](https://github.com/RuiyangJu/DKDS) provide dataset and implementation resources.
 
-### Restoration-Guided Kuzushiji Recognition
+### Multi-Stage Kuzushiji Recognition
 
-**[Restoration-Guided Kuzushiji Character Recognition Framework under Seal Interference](https://arxiv.org/abs/2602.19086)** (February 2026, Ju, Yamashita, Kameko, & Mori) develops a detection-restoration-recognition pipeline for documents in which seals overlap characters.
+**[A Multi-Stage Framework for Kuzushiji Character Recognition in Japanese Historical Documents](https://arxiv.org/abs/2602.19086)** (February 2026, revised September 2026, Ju, Yamashita, Kameko, & Mori) develops a document-level pipeline for seal overlap, complex layout, and post-OCR correction.
 
-- Stage 1 detects characters and seals.
-- Stage 2 restores or removes seal interference.
-- Stage 3 classifies the restored character with a Vision Transformer-based _kuzushiji_ classifier.
-- The paper reports 98.0% precision and 93.3% recall for YOLOv12-medium on its detection test set.
-- Restoration improved Top-1 classification accuracy from 93.45% to 95.33% in an ablation study.
-- The main implication is architectural: historical OCR should be treated as a detection-restoration-recognition pipeline, not merely as a classifier applied to a clean crop.
+- The latest version comprises character detection, cropping, classification, reading-order reconstruction, and LLM-based post-OCR correction.
+- Synthetic seal-interference augmentation is the most directly reusable part for this project's existing degradation pipeline.
+- Adaptive column clustering and post-OCR correction apply only if Tsujimoto expands from isolated 64×64 classification to historical text lines or pages.
+- The paper evaluates real, synthetic seal-interference, and out-of-domain _kuzushiji_ test sets. The abstract reports relative CER reductions, not isolated-class Top-1 gains.
+- The [project page](https://ruiyangju.github.io/KuzushijiOCR/) and [implementation repository](https://github.com/RuiyangJu/Multi-Stage-KCR) are available. The repository is CC-BY-SA-4.0, which matters if code or generated data is incorporated.
 
 ## 6. Cross-Temporal Historical Character Recognition
 
@@ -233,7 +232,7 @@ JieZi is not a conventional Kanji classifier. Its importance is that it provides
 | GL-HPN                 | Zero-shot retrieval                           | Global/local image and IDS branches              | High                                        | Transferable to Kanji inventories                     | Retrieval-efficient |
 | DTRNet                 | Line recognition and fake-character detection | Text plus legal IDS/radical decoding             | High for structural validation              | Transferable to handwriting quality control           | Line-level          |
 | CNN ensemble           | Isolated handwritten recognition              | Mostly visual                                    | Low for unseen classes                      | Direct Japanese _kuzushiji_ evidence                  | Larger/slower       |
-| RG-KCR                 | Degraded _kuzushiji_ recognition              | Detection, restoration, classification           | Not primarily zero-shot                     | Direct Japanese historical evidence                   | Multi-stage         |
+| Multi-Stage KCR        | Degraded _kuzushiji_ document OCR              | Detection, classification, ordering, correction | Not primarily zero-shot                     | Direct Japanese historical evidence                   | Multi-stage         |
 | Chronicles-OCR         | Cross-temporal historical perception          | Scripts, glyph evolution, visual referring       | High for historical variants                | Indirect but highly relevant                          | Benchmark           |
 | JaWildText             | Japanese scene-text evaluation                | Mixed scripts, layout, context                   | Diagnostic                                  | Direct Japanese evidence                              | Benchmark           |
 | MegaHan97K             | Mega-category benchmarking                    | Character categories and subsets                 | Explicit zero-shot and long-tail evaluation | Transferable Han-character evidence                   | Dataset-heavy       |
@@ -241,7 +240,68 @@ JieZi is not a conventional Kanji classifier. Its importance is that it provides
 | CHURRO                 | Historical document OCR                       | Document context and layout                      | Useful for rare historical text             | Indirect unless Japanese subset used                  | 3B-parameter VLM    |
 | PP-OCRv6               | General OCR                                   | Visual and document-level features               | Not primarily zero-shot                     | General multilingual relevance                        | Edge/server tiers   |
 
-## 11. Recommendations for Tsujimoto
+## 11. Latest Realistic Additions to Evaluate
+
+This shortlist was reviewed as of **2026-12-11** specifically against Tsujimoto's current 64×64 isolated-character pipeline, 4,154-class multi-ETL inventory, HierCode/Hi-GITA retrieval work, and restoration and trajectory modules. It excludes ideas that would require replacing the project with a large document VLM.
+
+### Immediate, low-risk experiments
+
+1. **Multi-prototype character dictionaries**
+   - **Paper:** [AMR-CCR: Anchored Modular Retrieval for Continual Chinese Character Recognition](https://arxiv.org/abs/2603.07497) (Wu et al., March 2026).
+   - **Evidence:** Chinese ancient-script recognition; architecture transfer is plausible, but there is no direct ETL or modern-Kanji result.
+   - **Implementation:** In `hierarchical_retrieval.py`, keep several cluster centres per class instead of one mean prototype. Build centres from ETL writer, source-dataset, or embedding clusters and score each class by its best prototype. Retain the existing global/local retriever; the ancient-script injection module is not required.
+   - **Cost and risk:** Low. Storage grows roughly with the number of prototypes per class, but retrieval remains compact for a 4,154-class inventory.
+   - **Decision gate:** Include only if macro accuracy, rare-class recall, or writer-shift accuracy improves without unacceptable retrieval latency or index growth.
+   - **Priority:** **Now**. No reference implementation is verified, but this is a small, independently testable reimplementation.
+
+2. **Seal-overlap degradation and Japanese out-of-domain evaluation**
+   - **Paper:** [A Multi-Stage Framework for Kuzushiji Character Recognition in Japanese Historical Documents](https://arxiv.org/abs/2602.19086) (Ju et al., latest v3 September 2026).
+   - **Evidence:** Direct Japanese historical-document evidence.
+   - **Implementation:** Reuse the paper's seal-interference idea in the degradation module: overlay sampled or procedurally generated seal shapes, vary opacity and ink colour, and train on a mixture of clean and degraded crops. Evaluate the resulting model on a separate _kuzushiji_ subset rather than only on augmented ETL.
+   - **Cost and risk:** Low for augmentation; the full detection/order/LLM pipeline is out of scope. The reference repository is [CC-BY-SA-4.0](https://github.com/RuiyangJu/Multi-Stage-KCR), so keep copied assets or data provenance explicit.
+   - **Decision gate:** Require improved clean-plus-seal macro accuracy and no meaningful regression on clean ETL.
+   - **Priority:** **Now**.
+
+3. **Parallel clean-font feature alignment**
+   - **Paper:** [Training Kindai OCR with parallel textline images and self-attention feature distance-based loss](https://arxiv.org/abs/2508.08537) (Le & Kitamoto, August 2025).
+   - **Evidence:** Direct Japanese historical OCR evidence at text-line level, but not isolated-character evidence.
+   - **Implementation:** Render each label in several licensed Japanese fonts, pair the render with a degraded ETL or historical sample, and add a low-weight MMD loss between intermediate self-attention or CNN features. Begin with an optional ViT/HierCode auxiliary loss so the baseline classification objective remains intact.
+   - **Cost and risk:** Low to medium. Font licensing, scale normalization, and repeated rendering must be controlled. No reference code was verified.
+   - **Decision gate:** Evaluate on a genuinely degraded Japanese holdout; do not accept improvement on only synthetically paired training data.
+   - **Priority:** **Now to later**.
+
+### Promising ablations after the immediate work
+
+4. **Margin-gated radical re-ranking**
+   - **Paper:** [From Global Alignment to Local Grounding: Zero-Shot Chinese Character Recognition with Radical Verification](https://arxiv.org/abs/2610.09449) (Shih et al., October 2026).
+   - **Evidence:** Chinese zero-shot benchmark evidence; no direct Japanese result or verified implementation.
+   - **Implementation:** Keep the existing global retrieval output as the fast path. When the Top-1/Top-2 margin is small, compare candidate-specific radical regions and spatial compatibility for a bounded Top-K re-ranking step.
+   - **Cost and risk:** Medium. Radical-region annotations or dependable IDS-to-region mapping are needed. The computation gate prevents this from becoming the dominant inference cost.
+   - **Decision gate:** Add it only if top-K recall already exceeds the target but Top-1 accuracy is materially lower.
+   - **Priority:** **Later; monitor for code**.
+
+5. **Entropy-aware structural representations**
+   - **Paper:** [Entropy-Aware Structural Alignment for Zero-Shot Handwritten Chinese Character Recognition](https://arxiv.org/abs/2602.03913) (Luo et al., February 2026).
+   - **Evidence:** Chinese handwritten-character evidence only; no verified reference code.
+   - **Implementation:** Test the information-entropy prior and adaptive gating independently inside the radical-sequence or multi-granular encoder. Do not copy the complete architecture: the project can first measure whether down-weighting ubiquitous radicals and retaining discriminative components helps Japanese IDS encodings.
+   - **Cost and risk:** Medium, mainly due to Japanese radical/IDS vocabulary alignment.
+   - **Decision gate:** Require a controlled zero-shot or held-class-out improvement, not just overall ETL accuracy.
+   - **Priority:** **Later**.
+
+6. **Rotation-invariant online trajectory head**
+   - **Paper:** [Rotation-free Online Handwritten Character Recognition Using Linear Recurrent Units](https://arxiv.org/abs/2602.01533) (Ling, Yu, & Yang; ICPR 2026).
+   - **Evidence:** Chinese radicals, digits, and English letters under rotation; not full Japanese-Kanji classes.
+   - **Implementation:** Add Sliding-Window Path Signature features and a small Linear Recurrent Unit as an optional `trajectory_processing.py` encoder. Compare it with the existing LSTM/GRU under rotated, writer-shifted online samples. The [reference repository](https://github.com/ling17154/Character_Recognition) has no visible license, so treat it as a research reference and reimplement the method.
+   - **Cost and risk:** Low to medium for an encoder ablation, but only justified if online handwriting remains an active product path.
+   - **Decision gate:** Require better rotation robustness without losing normal-orientation accuracy or increasing interactive latency.
+   - **Priority:** **Later**.
+
+### Monitor rather than implement yet
+
+- [CoLa: Chinese Character Decomposition with Compositional Latent Components](https://arxiv.org/abs/2506.03798) is interesting because it mentions a Japanese evaluation and learned components rather than fixed radicals. The exact Japanese task and data are not yet clearly transferable to 4,000-class isolated-Kanji recognition, and no reference implementation was verified.
+- [Synth-JDoc: Synthesizing a Japanese Document Image Dataset for OCR with Diverse Layouts and Embedded Images](https://arxiv.org/abs/2608.28248) is useful only if Tsujimoto expands to Japanese page/layout OCR. It is not a priority for isolated-character accuracy.
+
+## 12. Recommendations for Tsujimoto
 
 For a project targeting approximately 3,000 Kanji classes, evaluation should include Top-1 accuracy, macro accuracy, memory, latency, and performance on rare or unseen classes.
 
@@ -250,32 +310,35 @@ For a project targeting approximately 3,000 Kanji classes, evaluation should inc
 3. **Retain Hi-GITA as an existing implementation direction.** Do not list it as a newly discovered method; instead, verify its detailed numerical claims against the full paper.
 4. **Add GL-HPN-style global/local retrieval.** Its coarse-to-fine inference is a promising way to scale zero-shot candidate matching.
 5. **Add DTRNet-style structural verification.** A second decoder predicting IDS or radical structure could flag uncertain, malformed, or suspicious character predictions.
-6. **Add a degradation track.** Use synthetic blur, stains, contrast changes, seal-like overlays, and warped backgrounds, then evaluate preprocessing and recognition separately.
+6. **Add a degradation track.** Use synthetic blur, stains, contrast changes, seal-like overlays, and warped backgrounds, then evaluate preprocessing and recognition separately. The updated Multi-Stage KCR work provides direct Japanese motivation for the seal subset.
 7. **Add a historical-evolution track.** Chronicles-OCR suggests testing visual recognition across historical forms rather than evaluating only modern glyphs.
-8. **Add expert-audited explanation tasks.** JieZi provides a model for evaluating identification, glyph analysis, meaning, and diachronic explanation separately.
+8. **Treat expert-audited explanation as a monitor item.** JieZi is a vision-language exegesis benchmark, not a classifier dataset or a direct 64×64 recognition improvement.
 9. **Use Japanese-specific evaluation.** JaWildText and _kuzushiji_ benchmarks expose failure modes that Chinese-character datasets cannot fully represent.
 10. **Use macro accuracy and per-class recall.** Large datasets can hide failure on rare characters behind high micro accuracy.
 11. **Benchmark edge deployment explicitly.** Record model size, RAM, CPU latency, energy use, and quantized accuracy.
 12. **Separate transfer claims from direct evidence.** Chinese-character results support architectural hypotheses for Kanji, but Japanese evaluation is required before claiming Kanji superiority.
+13. **Test multi-prototype retrieval before adding larger encoders.** It is the cheapest new method here that can address writer/style variation and incremental character support within the existing retrieval architecture.
+14. **Use staged experiments and rollback gates.** For every new component, compare clean ETL Top-1, macro F1/recall, rare-class recall, held-source performance, model bytes, and CPU/MPS latency against the current baseline.
 
-## 12. Updated Research Priorities
+## 13. Updated Research Priorities
 
 The strongest current directions are:
 
 - **Hierarchical multimodal representation:** Aligning strokes, radicals, IDS, glyphs, and holistic character images.
+- **Multiple style prototypes per character:** Covering writer and source variation without turning every variant into a separate class.
 - **Coarse-to-fine inference:** Retrieving a small candidate set globally and applying expensive local comparison only to that set.
 - **Dual-path structural validation:** Combining line-level transcription with independent radical or IDS verification.
 - **Long-tail and mega-category evaluation:** Testing rare and unseen characters instead of only common classes.
 - **Cross-temporal perception:** Measuring robustness across historical scripts, media, glyph variants, and morphological change.
 - **Restoration before recognition:** Treating seals, degradation, binarization, and layout as part of the recognition system.
 - **Japanese in-the-wild evaluation:** Measuring mixed scripts, vertical writing, handwriting, and real-world capture conditions.
-- **Expert-audited multimodal interpretation:** Separating basic recognition from glyph analysis, semantic interpretation, and historical explanation.
+- **Expert-audited multimodal interpretation:** Separating basic recognition from glyph analysis, semantic interpretation, and historical explanation when the project expands beyond OCR; this is not a near-term isolated-class priority.
 - **Efficient specialized OCR:** Comparing small OCR systems with VLMs under realistic edge constraints.
 - **Stroke-aware learning:** Preserving digital-ink trajectories and writing order whenever online input is available.
 
 The overall direction is not simply “larger model equals better recognition.” A practical Kanji system will likely combine a compact visual encoder, structural candidate retrieval, Japanese language or dictionary context, uncertainty estimation, and a restoration/detection front end for historical or noisy documents.
 
-## 13. Links and Recent Papers
+## 14. Links and Recent Papers
 
 ### Core recognition methods
 
@@ -284,6 +347,9 @@ The overall direction is not simply “larger model equals better recognition.�
 - [Zero-Shot Chinese Character Recognition via Global-Local Dual-Branch Alignment and Hierarchical Inference (GL-HPN)](https://arxiv.org/abs/2605.08814)
 - [DTRNet: Dual Text-Radical Decoding for Handwritten Chinese Text Recognition with Faked Character Detection](https://arxiv.org/abs/2608.05848)
 - [Recognition of Handwritten Japanese Characters Using Ensemble of Convolutional Neural Networks](https://arxiv.org/abs/2306.16688)
+- [AMR-CCR: Anchored Modular Retrieval for Continual Chinese Character Recognition](https://arxiv.org/abs/2603.07497)
+- [From Global Alignment to Local Grounding: Zero-Shot Chinese Character Recognition with Radical Verification](https://arxiv.org/abs/2610.09449)
+- [Entropy-Aware Structural Alignment for Zero-Shot Handwritten Chinese Character Recognition](https://arxiv.org/abs/2602.03913)
 
 ### Datasets and historical recognition
 
@@ -293,7 +359,10 @@ The overall direction is not simply “larger model equals better recognition.�
 - [A Stroke-Level Large-Scale Database of Chinese Character Handwriting](https://arxiv.org/abs/2509.05335)
 - [DKDS](https://arxiv.org/abs/2511.09117)
 - [DKDS GitHub repository](https://github.com/RuiyangJu/DKDS)
-- [Restoration-Guided Kuzushiji Character Recognition Framework under Seal Interference](https://arxiv.org/abs/2602.19086)
+- [A Multi-Stage Framework for Kuzushiji Character Recognition in Japanese Historical Documents](https://arxiv.org/abs/2602.19086)
+- [Training Kindai OCR with parallel textline images and self-attention feature distance-based loss](https://arxiv.org/abs/2508.08537)
+- [Rotation-free Online Handwritten Character Recognition Using Linear Recurrent Units](https://arxiv.org/abs/2602.01533)
+- [CoLa: Chinese Character Decomposition with Compositional Latent Components](https://arxiv.org/abs/2506.03798)
 - [Chronicles-OCR](https://arxiv.org/abs/2605.11960)
 - [JieZi](https://arxiv.org/abs/2608.11741)
 - [JaWildText](https://arxiv.org/abs/2603.27942)
@@ -320,8 +389,10 @@ The overall direction is not simply “larger model equals better recognition.�
 - [Goodnotes](https://www.goodnotes.com/)
 - [MetaMoJi](http://noteanytime.com/en/)
 
-## 14. Scope and Evidence Notes
+## 15. Scope and Evidence Notes
 
 This document combines Japanese-specific studies with broader Chinese-character recognition research. Chinese-character methods are relevant because Kanji share Han-character structure, but transferability should be experimentally validated. Reported metrics are dataset-specific: accuracy, macro accuracy, normalized edit similarity, precision, recall, and OCR Hmean should not be compared as if they measured the same task.
 
-The 2026 papers cited here are recent preprints or technical reports, although DTRNet and JieZi state acceptance at ACM Multimedia 2026. Claims should still be checked against final proceedings, released code, dataset versions, and benchmark protocols before production decisions are made.
+The 2026 papers cited here are recent preprints or technical reports; the Linear Recurrent Unit paper states ICPR 2026 acceptance, while DTRNet and JieZi state acceptance at ACM Multimedia 2026. Claims should still be checked against final proceedings, released code, dataset versions, and benchmark protocols before production decisions are made. A paper-specific GitHub repository is not a sufficient reason to ship copied code: licence, Japanese benchmark relevance, and measured end-to-end impact must be checked first.
+
+JieZi is retained as a research-monitoring reference for ancient-character interpretation, but it is not a direct recognition-data or architecture dependency for Tsujimoto. Similarly, most newly added zero-shot and decomposition papers report Chinese-character evidence; they are hypotheses for Kanji until tested on Japanese or Japanese-specific held-out data.

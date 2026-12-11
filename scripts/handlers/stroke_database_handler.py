@@ -45,6 +45,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("Stroke Database download handled by download_research_datasets.py")
         dataset_path = output_dir / "stroke_database"
         dataset_path.mkdir(parents=True, exist_ok=True)
@@ -94,6 +95,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
                     return {
                         "image_data": image,
                         "label": int(label),
+                        "trajectory": record.get("trajectory"),
                         "metadata": {
                             "writer_id": record.get("writer_id"),
                             "trajectory_file": record.get("trajectory_file"),
@@ -141,7 +143,10 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
 
                                 if trajectory_path.exists():
                                     # Load trajectory and rasterize to image
-                                    image = self._rasterize_trajectory(trajectory_path)
+                                    trajectory = self._load_trajectory(trajectory_path)
+                                    image = self._rasterize_trajectory(
+                                        trajectory_path, trajectory=trajectory
+                                    )
 
                                     if image is not None:
                                         records.append(
@@ -150,6 +155,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
                                                 "label": int(character_id),
                                                 "writer_id": int(writer_id) if writer_id else None,
                                                 "trajectory_file": trajectory_file,
+                                                "trajectory": trajectory,
                                                 "num_strokes": sample.get("num_strokes"),
                                                 "writing_time_ms": sample.get("writing_time_ms"),
                                                 "source_file": trajectory_file,
@@ -168,7 +174,10 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
                                 trajectory_path = Path(metadata_file.parent) / trajectory_file
 
                                 if trajectory_path.exists():
-                                    image = self._rasterize_trajectory(trajectory_path)
+                                    trajectory = self._load_trajectory(trajectory_path)
+                                    image = self._rasterize_trajectory(
+                                        trajectory_path, trajectory=trajectory
+                                    )
 
                                     if image is not None:
                                         records.append(
@@ -177,6 +186,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
                                                 "label": int(sample.get("label", 0)),
                                                 "writer_id": sample.get("writer_id"),
                                                 "trajectory_file": trajectory_file,
+                                                "trajectory": trajectory,
                                                 "num_strokes": sample.get("num_strokes"),
                                                 "writing_time_ms": sample.get("writing_time_ms"),
                                                 "source_file": trajectory_file,
@@ -196,6 +206,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
         self,
         trajectory_file: Path,
         target_size: int = 64,
+        trajectory: Optional[np.ndarray] = None,
     ) -> Optional[np.ndarray]:
         """
         Rasterize pen trajectory to image.
@@ -210,25 +221,9 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
         try:
             import cv2
 
-            # Try loading as .npy first
-            if trajectory_file.suffix == ".npy":
-                trajectory = np.load(trajectory_file)
-            else:
-                # Try reading as binary coordinate sequence
-                with open(trajectory_file, "rb") as f:
-                    # Assume format: x, y, pen_up/down, timestamp
-                    # This is format-dependent and may need adjustment
-                    coords = []
-                    while True:
-                        data = f.read(12)  # 3 floats × 4 bytes
-                        if not data:
-                            break
-                        try:
-                            x, y, pen_state = struct.unpack("fff", data)
-                            coords.append([x, y])
-                        except struct.error:
-                            break
-                    trajectory = np.array(coords)
+            if trajectory is None:
+                trajectory = self._load_trajectory(trajectory_file)
+            raster_points = trajectory[:, :2]
 
             if trajectory.size == 0:
                 return None
@@ -238,8 +233,8 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
 
             # Normalize coordinates to image space
             if trajectory.shape[0] > 0:
-                min_x, min_y = trajectory.min(axis=0)
-                max_x, max_y = trajectory.max(axis=0)
+                min_x, min_y = raster_points.min(axis=0)
+                max_x, max_y = raster_points.max(axis=0)
 
                 width = max_x - min_x + 1
                 height = max_y - min_y + 1
@@ -247,7 +242,7 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
                 if width > 0 and height > 0:
                     # Scale to fit image
                     scale = min((target_size - 2) / width, (target_size - 2) / height)
-                    normalized = (trajectory - [min_x, min_y]) * scale + 1
+                    normalized = (raster_points - [min_x, min_y]) * scale + 1
 
                     # Draw trajectory on image
                     for i in range(len(normalized) - 1):
@@ -260,6 +255,25 @@ class StrokeDatabaseHandler(DatasetFormatHandler):
         except Exception as e:
             logger.warning(f"Failed to rasterize trajectory {trajectory_file}: {e}")
             return None
+
+    def _load_trajectory(self, trajectory_file: Path) -> np.ndarray:
+        if trajectory_file.suffix == ".npy":
+            trajectory = np.asarray(np.load(trajectory_file), dtype=np.float32)
+        else:
+            with open(trajectory_file, "rb") as stream:
+                coords = []
+                while True:
+                    data = stream.read(12)
+                    if not data or len(data) < 12:
+                        break
+                    coords.append(struct.unpack("fff", data))
+                trajectory = np.asarray(coords, dtype=np.float32)
+        if trajectory.ndim != 2 or trajectory.shape[1] < 2:
+            raise ValueError(f"Invalid trajectory shape in {trajectory_file}")
+        if trajectory.shape[1] == 2:
+            pen_state = np.ones((trajectory.shape[0], 1), dtype=np.float32)
+            trajectory = np.concatenate((trajectory, pen_state), axis=1)
+        return trajectory
 
     def get_dataset_manifest(self) -> DatasetManifest:
         """Get dataset manifest."""

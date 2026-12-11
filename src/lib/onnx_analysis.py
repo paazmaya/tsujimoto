@@ -295,16 +295,16 @@ class ONNXModelAnalyzer:
         if not self.info:
             self.analyze()
 
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_file = Path(output_path)
+        output_file.parent.mkdir(parents=True, exist_ok=True)
 
         # Convert sets to lists for JSON serialization
         analysis = self._make_json_serializable(self.info)
 
-        with open(output_path, "w", encoding="utf-8") as f:
+        with open(output_file, "w", encoding="utf-8") as f:
             json.dump(analysis, f, indent=2)
 
-        logger.info(f"✓ Analysis saved: {output_path}")
+        logger.info(f"✓ Analysis saved: {output_file}")
 
     def _make_json_serializable(self, obj):
         """Recursively convert non-serializable objects to JSON-compatible format."""

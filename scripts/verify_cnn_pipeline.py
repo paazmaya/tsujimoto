@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pyright: reportUnusedVariable=false
 """
 CNN Training Pipeline Verification
 
@@ -55,9 +56,9 @@ def test_cnn_model():
     try:
         import torch
 
-        from scripts.train_cnn import LightweightKanjiCNN
+        from src.lib.models import LightweightKanjiNet
 
-        model = LightweightKanjiCNN(num_classes=3036)
+        model = LightweightKanjiNet(num_classes=3036)
 
         # Test forward pass
         batch = torch.randn(2, 1, 64, 64)
@@ -78,9 +79,14 @@ def test_lightning_module():
     """Test PyTorch Lightning module creation."""
 
     try:
-        from scripts.train_cnn import CNNLightningModule
+        from src.lib.config import CNNConfig
+        from src.lib.lightning_module import KanjiRecognitionLightningModule
+        from src.lib.models import LightweightKanjiNet
 
-        module = CNNLightningModule(num_classes=3036, learning_rate=0.001)
+        module = KanjiRecognitionLightningModule(
+            LightweightKanjiNet(num_classes=3036),
+            config=CNNConfig(learning_rate=0.001, weight_decay=1e-4),
+        )
 
         # Check methods
         required_methods = ["forward", "training_step", "validation_step", "configure_optimizers"]
@@ -105,9 +111,12 @@ def test_train_cnn_function():
         # Check signature
         import inspect
 
-        from scripts.train_cnn import train_cnn
+        from scripts.train import train
 
-        sig = inspect.signature(train_cnn)
+        callback = train.callback
+        if callback is None:
+            return False
+        sig = inspect.signature(callback)
         params = list(sig.parameters.keys())
 
         required_params = [
@@ -173,7 +182,7 @@ def test_training_args():
             expected = ["kanji_full", "kanji_dataset_v3", "kanji"]
 
             for dataset in expected:
-                if dataset in choices:
+                if choices is not None and dataset in choices:
                     pass
                 else:
                     return False

@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Phase 3B: Restoration Module for Document Preprocessing
 

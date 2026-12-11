@@ -496,6 +496,7 @@ class ETLDatasetProcessor:
         max_workers: int = 4,
     ):
         """Process a single ETLCDB dataset"""
+        del max_workers
 
         dataset_name_lower = dataset_name.lower()
 
@@ -906,8 +907,12 @@ Examples:
         logger.info("Dataset combination skipped (--no-combine)")
 
     # Create root metadata.json for training scripts
-    combined_metadata_path = output_dir / combined_dataset_name / "metadata.json"
-    if combined_dataset_name and combined_metadata_path.exists():
+    combined_metadata_path = (
+        output_dir / combined_dataset_name / "metadata.json"
+        if combined_dataset_name
+        else None
+    )
+    if combined_dataset_name and combined_metadata_path and combined_metadata_path.exists():
         try:
             logger.info("\nCreating root metadata for training scripts...")
             with open(combined_metadata_path, encoding="utf-8") as f:

@@ -248,7 +248,7 @@ class CharacterMappingGenerator:
         Returns:
             Tuple of (class_to_character, character_to_class) dicts
         """
-        from src.lib.training import load_chunked_dataset
+        from src.lib.datasets import load_chunked_dataset
 
         logger.info("=" * 70)
         logger.info("GENERATING COMPLETE CHARACTER MAPPING")

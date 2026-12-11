@@ -207,12 +207,14 @@ __marimo__/
 # Training
 dataset*
 ETL*/
+!src/lib/datasets.py
 *.pth
 *.json
 *.onnx
 *.ckpt
 *.safetensors
 models*
+!src/lib/models.py
 training/
 data/
 lightning_logs/

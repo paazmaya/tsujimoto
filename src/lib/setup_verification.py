@@ -31,6 +31,7 @@ Functions:
     verify_dataset_structure: Check for ETL datasets
     verify_etl9g_datasets: ETL9G-specific validation
 
+# pyright: reportUnusedVariable=false
 """
 
 import importlib.util
@@ -323,9 +324,9 @@ class SetupVerifier:
 
         """
         if dataset_dir is None:
-            dataset_dir = self.data_dir
+            dataset_path = Path(self.data_dir)
         else:
-            dataset_dir = Path(dataset_dir)
+            dataset_path = Path(dataset_dir)
 
         results: Dict[str, Any] = {
             "dataset_found": False,
@@ -334,23 +335,23 @@ class SetupVerifier:
             "available_datasets": [],
         }
 
-        if not dataset_dir.exists():
-            logger.warning(f"⚠ Dataset directory not found: {dataset_dir}")
+        if not dataset_path.exists():
+            logger.warning(f"⚠ Dataset directory not found: {dataset_path}")
             return results
 
         # Check for datasets in priority order
         priority_datasets = ["combined_all_etl", "etl9g", "etl8g", "etl7", "etl6", "etl1"]
 
         for dataset_name in priority_datasets:
-            dataset_path = dataset_dir / dataset_name
-            if dataset_path.exists():
+            candidate_path = dataset_path / dataset_name
+            if candidate_path.exists():
                 results["available_datasets"].append(dataset_name)
                 if results["primary_dataset"] is None:
                     results["primary_dataset"] = dataset_name
                     results["dataset_found"] = True
 
         # Check for metadata
-        metadata_path = dataset_dir / "metadata.json"
+        metadata_path = dataset_path / "metadata.json"
         results["metadata_exists"] = metadata_path.exists()
 
         if results["dataset_found"]:
@@ -382,9 +383,9 @@ class SetupVerifier:
 
         """
         if data_dir is None:
-            data_dir = self.data_dir
+            dataset_root = Path(self.data_dir)
         else:
-            data_dir = Path(data_dir)
+            dataset_root = Path(data_dir)
 
         results: Dict[str, Any] = {
             "etl9g_found": False,
@@ -395,7 +396,7 @@ class SetupVerifier:
             "errors": [],
         }
 
-        etl9g_dir = data_dir / "etl9g"
+        etl9g_dir = dataset_root / "etl9g"
         if not etl9g_dir.exists():
             results["errors"].append("ETL9G directory not found")
             return results
@@ -404,7 +405,7 @@ class SetupVerifier:
         logger.info("✓ ETL9G directory found")
 
         # Check metadata.json
-        metadata_path = data_dir / "metadata.json"
+        metadata_path = dataset_root / "metadata.json"
         if metadata_path.exists():
             try:
                 with open(metadata_path) as f:
@@ -451,7 +452,7 @@ class SetupVerifier:
             results["errors"].append(f"Cannot load sample data: {str(e)}")
 
         # Check character mapping
-        char_mapping_path = data_dir / "character_mapping.json"
+        char_mapping_path = dataset_root / "character_mapping.json"
         results["character_mapping_exists"] = char_mapping_path.exists()
         if results["character_mapping_exists"]:
             logger.info("✓ Character mapping file found")

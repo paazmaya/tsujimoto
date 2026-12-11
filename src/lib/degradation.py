@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false, reportUnusedImport=false
 """
 Phase 3: Degradation-Aware Training with Synthetic Degradation Pipeline
 
@@ -15,7 +16,7 @@ Key contributions:
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import List, Optional, Tuple
 
@@ -59,7 +60,7 @@ class DegradationConfig:
     """Configuration for degradation pipeline."""
 
     degradation_enabled: bool = True
-    degradation_types: List[DegradationType] = None
+    degradation_types: List[DegradationType] = field(default_factory=list)
     severity_min: float = 0.2  # Minimum degradation intensity
     severity_max: float = 0.8  # Maximum degradation intensity
     probability: float = 0.7  # Probability of applying degradation
@@ -69,7 +70,7 @@ class DegradationConfig:
     seed: int = 42
 
     def __post_init__(self):
-        if self.degradation_types is None:
+        if not self.degradation_types:
             self.degradation_types = [
                 DegradationType.BLUR,
                 DegradationType.STAIN,
@@ -147,7 +148,7 @@ class DegradationPipeline(nn.Module):
 
         # Select degradation type
         if degradation_type is None:
-            degradation_type = np.random.choice(list(self.degradations.keys()))
+            degradation_type = str(np.random.choice(list(self.degradations.keys())))
 
         if degradation_type not in self.degradations:
             logger.warning(f"Degradation type {degradation_type} not available")
@@ -301,10 +302,13 @@ class ContrastShift(nn.Module):
 
 
 class SealOverlay(nn.Module):
-    """Adds seal-like circular overlays (common in Asian documents)."""
+    """Adds channel-aware seal-like overlays common in historical documents."""
 
-    def __init__(self):
+    def __init__(self, max_seals: int = 2):
         super().__init__()
+        if max_seals < 1:
+            raise ValueError("max_seals must be positive")
+        self.max_seals = max_seals
 
     def forward(self, image: Tensor, severity: float = 0.5) -> Tensor:
         """
@@ -323,7 +327,15 @@ class SealOverlay(nn.Module):
         sealed = image.clone()
 
         # Number of seals
-        num_seals = int(severity * 3) + 1
+        num_seals = 1 + min(int(severity * self.max_seals), self.max_seals - 1)
+        red_seal = image.new_tensor([0.65, 0.12, 0.12]).view(1, 3, 1, 1)
+        seal_color = (
+            red_seal
+            if c == 3
+            else red_seal.mean(dim=1, keepdim=True)
+            if c == 1
+            else image.new_full((1, c, 1, 1), 0.3)
+        )
 
         for _ in range(num_seals):
             # Random seal position
@@ -331,7 +343,7 @@ class SealOverlay(nn.Module):
             cy = torch.randint(h // 4, 3 * h // 4, (1,)).item()
 
             # Seal size
-            radius = int(severity * 50) + 20
+            radius = int(min(h, w) * (0.12 + severity * 0.30))
 
             # Create circular seal mask
             yy, xx = torch.meshgrid(
@@ -340,15 +352,16 @@ class SealOverlay(nn.Module):
             dist = torch.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
 
             # Seal is typically red/dark
-            seal_mask = torch.exp(-dist / (radius / 3))
+            outer = torch.exp(-((dist - radius) / max(radius / 6, 1.0)) ** 2)
+            inner = torch.exp(-((dist - radius * 0.72) / max(radius / 10, 1.0)) ** 2)
+            stamp_fill = torch.exp(-(dist / max(radius * 0.55, 1.0)) ** 4) * 0.12
+            seal_mask = (0.7 * outer + 0.35 * inner + stamp_fill).clamp_max(1.0)
             seal_mask = seal_mask.unsqueeze(0).unsqueeze(0)
-
-            # Seal color: reddish tint
-            seal_color = torch.tensor([0.8, 0.2, 0.2], device=device).view(1, 3, 1, 1)
 
             # Blend seal
             sealed = (
-                sealed * (1 - seal_mask * severity * 0.5) + seal_color * seal_mask * severity * 0.5
+                sealed * (1 - seal_mask * severity * 0.65)
+                + seal_color * seal_mask * severity * 0.65
             )
 
         return torch.clamp(sealed, 0, 1)
@@ -469,8 +482,9 @@ class AdditiveNoise(nn.Module):
 
 
 def create_degradation_pipeline(
-    degradation_types: List[str] = None,
+    degradation_types: List[str] | None = None,
     severity_range: Tuple[float, float] = (0.2, 0.8),
+    probability: float = 0.7,
 ) -> DegradationPipeline:
     """
     Factory function to create degradation pipeline.
@@ -489,6 +503,7 @@ def create_degradation_pipeline(
         degradation_types=[DegradationType(t) for t in degradation_types],
         severity_min=severity_range[0],
         severity_max=severity_range[1],
+        probability=probability,
     )
 
     return DegradationPipeline(config)

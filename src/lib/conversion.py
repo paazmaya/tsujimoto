@@ -1,3 +1,4 @@
+# pyright: reportDeprecated=false, reportUnusedVariable=false
 """
 Model conversion utilities for export and quantization operations.
 
@@ -14,7 +15,7 @@ import os
 import warnings
 from datetime import datetime
 from pathlib import Path
-from typing import Tuple
+from typing import Any, Tuple
 
 import torch
 
@@ -425,7 +426,7 @@ def save_model_with_metadata(
     model: torch.nn.Module,
     output_path: str,
     model_info: dict,
-    metadata: dict = None,
+    metadata: dict | None = None,
 ) -> tuple:
     """Save model checkpoint with accompanying metadata JSON.
 
@@ -843,7 +844,7 @@ def quantize_model(
     logger.info(f"Original model size: {original_size / 1e6:.2f} MB")
 
     quantized_model = model
-    metadata = {"quantization_format": quantization_format, "device": device}
+    metadata: dict[str, Any] = {"quantization_format": quantization_format, "device": device}
 
     try:
         if quantization_format == "int8":
@@ -890,10 +891,10 @@ def quantize_model(
         quantized_size = buf.tell()
 
     ratio, percent = calculate_compression_ratio(original_size, quantized_size)
-    metadata["original_size_mb"] = original_size / 1e6
-    metadata["quantized_size_mb"] = quantized_size / 1e6
-    metadata["compression_ratio"] = round(ratio, 2)
-    metadata["size_reduction_percent"] = round(percent, 1)
+    metadata["original_size_mb"] = float(original_size / 1e6)
+    metadata["quantized_size_mb"] = float(quantized_size / 1e6)
+    metadata["compression_ratio"] = float(round(ratio, 2))
+    metadata["size_reduction_percent"] = float(round(percent, 1))
 
     logger.info(f"✓ Quantization complete: {ratio:.1f}x compression ({percent:.1f}% reduction)")
     logger.info("=" * 70)

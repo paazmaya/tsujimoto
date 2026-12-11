@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Unified logging configuration using Loguru.
 

@@ -17,7 +17,6 @@ Usage:
 
 import argparse
 import json
-import logging
 import sys
 from pathlib import Path
 
@@ -113,16 +112,16 @@ def analyze_model(model_path: str, inspect_type: str) -> dict:
         FileNotFoundError: If model file doesn't exist
 
     """
-    model_path = Path(model_path)
-    if not model_path.exists():
-        raise FileNotFoundError(f"Model not found: {model_path}")
+    model_file = Path(model_path)
+    if not model_file.exists():
+        raise FileNotFoundError(f"Model not found: {model_file}")
 
-    logger.info(f"Loading model: {model_path}")
+    logger.info(f"Loading model: {model_file}")
 
     results = {}
 
     # Create analyzer
-    analyzer = ONNXModelAnalyzer(str(model_path))
+    analyzer = ONNXModelAnalyzer(str(model_file))
 
     if inspect_type in ["structure", "all"]:
         logger.info("Analyzing model structure...")
@@ -151,7 +150,7 @@ def main():
 
     # Setup logging
     if args.verbose:
-        logger.setLevel(logging.DEBUG)
+        logger.debug("Verbose diagnostics enabled")
 
     logger.info("=" * 70)
     logger.info("ONNX MODEL ANALYSIS TOOL")

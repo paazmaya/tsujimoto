@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Handler for JaWildText dataset - Japanese scene text understanding.
 
@@ -45,6 +46,7 @@ class JaWildTextHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("JaWildText download handled by download_research_datasets.py")
         logger.info("Dataset is downloaded from Hugging Face: llm-jp/jawildtext")
         dataset_path = output_dir / "jawildtext"

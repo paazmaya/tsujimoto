@@ -30,12 +30,7 @@ from src.lib import setup_logger
 
 logger = setup_logger(__name__)
 
-try:
-    from train_cnn_model import LightweightKanjiNet
-except ImportError:
-    # Handle case when running from scripts directory
-    sys.path.append(str(Path(__file__).parent))
-    from train_cnn_model import LightweightKanjiNet
+from src.lib.models import LightweightKanjiNet  # noqa: E402
 
 
 def load_safetensors_model(

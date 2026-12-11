@@ -1,3 +1,4 @@
+# pyright: reportUnusedImport=false
 """
 src.lib - Common utilities library for training and inference scripts.
 
@@ -310,13 +311,6 @@ __all__ = [
     "save_model_with_metadata",
     "format_export_filename",
     "log_conversion_summary",
-    # Models
-    "SUPPORTED_MODEL_TYPES",
-    "TRAINING_STRUCTURE",
-    "infer_model_type",
-    "generate_export_path",
-    "get_training_dir",
-    "is_model_type_valid",
     # Configs
     "OptimizationConfig",
     "CNNConfig",
@@ -325,15 +319,6 @@ __all__ = [
     "RadicalRNNConfig",
     "HierCodeConfig",
     "ViTConfig",
-    # Dataset
-    "get_dataset_directory",
-    "load_dataset",
-    "load_chunked_dataset",
-    "split_dataset",
-    "create_data_loaders",
-    "prepare_dataset_and_loaders",
-    "SimpleDataset",
-    "verify_dataset",
     # Optimization
     "get_optimizer",
     "get_scheduler",

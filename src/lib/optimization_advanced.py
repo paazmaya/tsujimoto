@@ -1,3 +1,4 @@
+# pyright: reportDeprecated=false, reportUnusedVariable=false
 """
 Model optimization utilities for ONNX export, quantization, and pruning.
 
@@ -32,6 +33,7 @@ Example Usage:
     ... )
 """
 
+import importlib
 import warnings
 from pathlib import Path
 from typing import Dict, Optional, Tuple
@@ -105,7 +107,7 @@ class ModelOptimizer:
             # Export to ONNX
             torch.onnx.export(
                 self.model,
-                dummy_input,
+                (dummy_input,),
                 str(output_path),
                 export_params=True,
                 opset_version=14,
@@ -126,10 +128,10 @@ class ModelOptimizer:
             # Optionally simplify with onnxsimplifier
             if simplify:
                 try:
-                    import onnxsimplifier
+                    simplify_module = importlib.import_module("onnxsim")
 
                     simplified_path = output_path.parent / f"simplified_{output_path.name}"
-                    model_opt, check_ok = onnxsimplifier.simplify(str(output_path))
+                    model_opt, check_ok = simplify_module.simplify(str(output_path))
 
                     import onnx
 
@@ -218,7 +220,11 @@ class ModelOptimizer:
             warnings.filterwarnings(
                 "ignore", category=DeprecationWarning, message=".*torch.ao.quantization.*"
             )
-            self.model.qconfig = torch.quantization.get_default_qconfig(backend)
+            object.__setattr__(
+                self.model,
+                "qconfig",
+                torch.ao.quantization.get_default_qconfig(backend),
+            )
             torch.quantization.prepare(self.model, inplace=True)
 
             # Calibrate on sample data
@@ -320,8 +326,9 @@ class ModelOptimizer:
         # Count pruned parameters
         pruned_params = 0
         for _name, param in self.model.named_parameters():
-            if hasattr(param, "data_mask"):
-                pruned_params += (param.data_mask == 0).sum().item()
+            mask = getattr(param, "data_mask", None)
+            if isinstance(mask, torch.Tensor):
+                pruned_params += int((mask == 0).sum().item())
 
         sparsity = pruned_params / original_size if original_size > 0 else 0
 

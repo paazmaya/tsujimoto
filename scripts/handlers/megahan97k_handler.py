@@ -63,6 +63,7 @@ class MegaHan97KHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("MegaHan97K download handled by download_research_datasets.py")
         dataset_path = output_dir / "megahan97k"
         dataset_path.mkdir(parents=True, exist_ok=True)

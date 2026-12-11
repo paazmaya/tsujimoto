@@ -1,3 +1,4 @@
+# pyright: reportDeprecated=false
 """Base trainer class and architecture-specific subclasses for model training.
 
 This module consolidates training loop logic from multiple training scripts into
@@ -53,6 +54,13 @@ from torch.optim.lr_scheduler import LRScheduler
 from torch.utils.data import DataLoader
 
 from .checkpoint import CheckpointManager
+from .experiment_runtime import (
+    ClassificationMetrics,
+    ComponentLoss,
+    move_batch_to_device,
+    normalize_batch,
+    normalize_model_output,
+)
 from .logging_utils import setup_logger
 
 logger = setup_logger(__name__)
@@ -112,6 +120,7 @@ class BaseModelTrainer(ABC):
         model_type: str = "generic",
         num_classes: int = 10,
         image_size: int = 64,
+        loss_component_weights: Optional[Dict[str, float]] = None,
     ):
         """Initialize the trainer.
 
@@ -135,6 +144,8 @@ class BaseModelTrainer(ABC):
         self.model_type = model_type
         self.num_classes = num_classes
         self.image_size = image_size
+        self.loss_component_weights = loss_component_weights or {}
+        self.component_loss = ComponentLoss()
 
         # Checkpoint management
         if checkpoint_dir is None:
@@ -149,12 +160,13 @@ class BaseModelTrainer(ABC):
         self.loss_fn = self.get_loss_fn()
 
         # Training tracking
-        self.history: Dict[str, List[float]] = {
+        self.history: Dict[str, List[Any]] = {
             "train_loss": [],
             "train_accuracy": [],
             "val_loss": [],
             "val_accuracy": [],
         }
+        self.last_per_class_metrics: Dict[str, List[float]] = {}
         self.best_val_accuracy = 0.0
         self.best_epoch = 0
         self.current_epoch = 0
@@ -201,14 +213,18 @@ class BaseModelTrainer(ABC):
             Tuple of (outputs, loss)
 
         """
-        images, labels = batch
-        images = images.to(self.device)
-        labels = labels.to(self.device)
-
-        outputs = self.model(images)
-        loss = self.loss_fn(outputs, labels)
-
-        return outputs, loss
+        normalized_batch = move_batch_to_device(normalize_batch(batch), self.device)
+        images = normalized_batch.images
+        labels = normalized_batch.labels
+        if getattr(self.model, "expects_evaluation_batch", False):
+            raw_output = self.model(normalized_batch)
+        else:
+            raw_output = self.model(images)
+        output = normalize_model_output(raw_output)
+        loss, self._last_loss_components = self.component_loss(
+            output, labels, self.loss_component_weights
+        )
+        return output.logits, loss
 
     def process_batch(self, batch: Tuple[torch.Tensor, torch.Tensor]) -> Dict[str, Any]:
         """Process a single batch (for training loop).
@@ -223,7 +239,7 @@ class BaseModelTrainer(ABC):
 
         """
         outputs, loss = self.forward_pass(batch)
-        _, labels = batch
+        labels = normalize_batch(batch).labels
         _, predicted = torch.max(outputs.data, 1)
         correct = (predicted == labels.to(self.device)).sum().item()
         total = labels.size(0)
@@ -246,6 +262,8 @@ class BaseModelTrainer(ABC):
         total_correct = 0
         total_samples = 0
 
+        loss_components: Dict[str, float] = {}
+        loss_component_counts: Dict[str, int] = {}
         for batch_idx, batch in enumerate(self.train_loader):
             self.optimizer.zero_grad()
 
@@ -257,7 +275,7 @@ class BaseModelTrainer(ABC):
             self.optimizer.step()
 
             # Compute batch metrics from the same forward pass
-            _, labels = batch
+            labels = normalize_batch(batch).labels
             _, predicted = torch.max(outputs.data, 1)
             correct = (predicted == labels.to(self.device)).sum().item()
             total = labels.size(0)
@@ -266,6 +284,9 @@ class BaseModelTrainer(ABC):
             total_loss += loss.item()
             total_correct += correct
             total_samples += total
+            for name, value in self._last_loss_components.items():
+                loss_components[name] = loss_components.get(name, 0.0) + value
+                loss_component_counts[name] = loss_component_counts.get(name, 0) + 1
 
             if (batch_idx + 1) % 100 == 0:
                 logger.debug(
@@ -275,6 +296,10 @@ class BaseModelTrainer(ABC):
 
         avg_loss = total_loss / max(len(self.train_loader), 1)
         accuracy = total_correct / max(total_samples, 1)
+        self._last_loss_components = {
+            name: value / max(loss_component_counts[name], 1)
+            for name, value in loss_components.items()
+        }
 
         return avg_loss, accuracy
 
@@ -290,21 +315,34 @@ class BaseModelTrainer(ABC):
         total_loss = 0.0
         total_correct = 0
         total_samples = 0
+        classification_metrics = ClassificationMetrics(self.num_classes)
+        loss_components: Dict[str, float] = {}
+        loss_component_counts: Dict[str, int] = {}
 
         for batch in self.val_loader:
             outputs, loss = self.forward_pass(batch)
 
-            _, labels = batch
+            labels = normalize_batch(batch).labels
             _, predicted = torch.max(outputs.data, 1)
             correct = (predicted == labels.to(self.device)).sum().item()
             total = labels.size(0)
+            classification_metrics.update(outputs, labels)
 
             total_loss += loss.item()
             total_correct += correct
             total_samples += total
+            for name, value in self._last_loss_components.items():
+                loss_components[name] = loss_components.get(name, 0.0) + value
+                loss_component_counts[name] = loss_component_counts.get(name, 0) + 1
 
         avg_loss = total_loss / len(self.val_loader)
         accuracy = total_correct / total_samples
+        self._last_classification_metrics = classification_metrics.compute()
+        self.last_per_class_metrics = classification_metrics.per_class()
+        self._last_loss_components = {
+            name: value / max(loss_component_counts[name], 1)
+            for name, value in loss_components.items()
+        }
 
         return avg_loss, accuracy
 
@@ -313,7 +351,7 @@ class BaseModelTrainer(ABC):
         num_epochs: int = 100,
         early_stopping: bool = True,
         save_best_model: bool = True,
-    ) -> Dict[str, List[float]]:
+    ) -> Dict[str, List[Any]]:
         """Main training loop.
 
         Args:
@@ -335,11 +373,26 @@ class BaseModelTrainer(ABC):
             train_loss, train_acc = self.train_epoch()
             self.history["train_loss"].append(train_loss)
             self.history["train_accuracy"].append(train_acc)
+            self.history.setdefault("train_loss_components", []).append(
+                dict(self._last_loss_components)
+            )
 
             # Validation epoch
             val_loss, val_acc = self.validate()
             self.history["val_loss"].append(val_loss)
             self.history["val_accuracy"].append(val_acc)
+            self.history.setdefault("val_top_5_accuracy", []).append(
+                self._last_classification_metrics.get("top_5_accuracy", val_acc)
+            )
+            self.history.setdefault("val_macro_recall", []).append(
+                self._last_classification_metrics["macro_recall"]
+            )
+            self.history.setdefault("val_macro_f1", []).append(
+                self._last_classification_metrics["macro_f1"]
+            )
+            self.history.setdefault("val_loss_components", []).append(
+                dict(self._last_loss_components)
+            )
 
             # Logging
             logger.info(
@@ -396,6 +449,15 @@ class BaseModelTrainer(ABC):
             "val_accuracy": self.history["val_accuracy"][-1]
             if self.history["val_accuracy"]
             else 0.0,
+            "val_top_5_accuracy": self.history.get("val_top_5_accuracy", [0.0])[-1]
+            if self.history.get("val_top_5_accuracy")
+            else 0.0,
+            "val_macro_recall": self.history.get("val_macro_recall", [0.0])[-1]
+            if self.history.get("val_macro_recall")
+            else 0.0,
+            "val_macro_f1": self.history.get("val_macro_f1", [0.0])[-1]
+            if self.history.get("val_macro_f1")
+            else 0.0,
         }
 
         checkpoint_path = self.checkpoint_manager.save_checkpoint(
@@ -417,7 +479,7 @@ class BaseModelTrainer(ABC):
             checkpoint_path: Path to checkpoint file
 
         """
-        epoch, metrics = self.checkpoint_manager.load_checkpoint(
+        epoch, _ = self.checkpoint_manager.load_checkpoint(
             Path(checkpoint_path),
             model=self.model,
             optimizer=self.optimizer,
@@ -554,10 +616,9 @@ class ViTTrainer(BaseModelTrainer):
         self.use_mixed_precision = True
         # Device-aware scaler initialization
         if self.device == "cuda" and torch.cuda.is_available():
-            self.scaler = torch.cuda.amp.GradScaler()
+            self.scaler = torch.amp.GradScaler("cuda")
         else:
-            # For CPU/MPS: use unified GradScaler without device_type parameter
-            self.scaler = torch.amp.GradScaler()
+            self.scaler = torch.amp.GradScaler("cpu")
         logger.info("Mixed precision training enabled (device: %s)", self.device)
 
     def train_epoch(self) -> Tuple[float, float]:
@@ -584,6 +645,8 @@ class ViTTrainer(BaseModelTrainer):
             with torch.autocast(device_type=device_type):
                 outputs, loss = self.forward_pass(batch)
 
+            if self.scaler is None:
+                raise RuntimeError("Mixed precision scaler is not initialized")
             self.scaler.scale(loss).backward()
             self.scaler.step(self.optimizer)
             self.scaler.update()
@@ -655,7 +718,7 @@ class QATTrainer(BaseModelTrainer):
         early_stopping: bool = True,
         save_best_model: bool = True,
         qat_enabled: bool = True,
-    ) -> Dict[str, List[float]]:
+    ) -> Dict[str, List[Any]]:
         """Train with optional quantization-aware training.
 
         Args:
@@ -693,7 +756,8 @@ class QATTrainer(BaseModelTrainer):
             warnings.filterwarnings(
                 "ignore", category=DeprecationWarning, message=".*torch.ao.quantization.*"
             )
-            self.model.qconfig = torch.quantization.get_default_qat_qconfig("fbgemm")
+            qconfig = torch.ao.quantization.get_default_qat_qconfig("fbgemm")
+            object.__setattr__(self.model, "qconfig", qconfig)
             torch.quantization.prepare_qat(self.model, inplace=True)
         logger.info("QAT (fake quantization) enabled")
 
@@ -767,11 +831,15 @@ class HierCodeHiGITATrainer(BaseModelTrainer):
 
         if isinstance(outputs, tuple) and len(outputs) == 2:
             main_output, aux_output = outputs
+            if not isinstance(main_output, torch.Tensor) or not isinstance(aux_output, torch.Tensor):
+                raise TypeError("Auxiliary outputs must be tensors")
             main_loss = self.loss_fn(main_output, labels)
             aux_loss = self.loss_fn(aux_output, labels)
             total_loss = main_loss + self.auxiliary_weight * aux_loss
             return main_output, total_loss
         else:
+            if not isinstance(outputs, torch.Tensor):
+                raise TypeError("Model output must be a tensor or a two-tensor tuple")
             # Fallback for models that don't return auxiliary output
             loss = self.loss_fn(outputs, labels)
             return outputs, loss

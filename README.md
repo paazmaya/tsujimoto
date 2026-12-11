@@ -257,6 +257,31 @@ uv run python scripts/train.py qat --epochs 25 --batch-size 32
 | **5** | **Multi-Granular**       | Hierarchical multi-level contrastive learning (stroke→radical→character)                  | Compositional understanding, improved generalization           |
 | **6** | **Restoration Pipeline** | End-to-end detection→restoration→classification for degraded documents                    | Complete degraded document handling with learnable restoration |
 
+### Reproducible research comparisons
+
+Run a baseline and each opt-in research improvement through the same data split, model
+contract, and metric schema:
+
+```bash
+# Baseline
+uv run python scripts/train.py research \
+  --dataset-name etl9g --experiment-name baseline-cnn --random-seed 42
+
+# Independently switchable ablation
+uv run python scripts/train.py research \
+  --dataset-name etl9g --experiment-name prototype-seal --random-seed 42 \
+  --enhancement multi_prototypes --enhancement seal_augmentation \
+  --eval-profile clean --eval-profile seal
+
+# Compare all compatible runs
+uv run python scripts/compare_experiments.py experiments --baseline baseline-cnn
+```
+
+The supported enhancements are `multi_prototypes`, `seal_augmentation`, `font_mmd`,
+`radical_verification`, `entropy_structure`, and `lru_trajectory`. Font and structural
+experiments require explicit resources; trajectory experiments require preserved pen data.
+See [docs/TRAINING_GUIDE.md](docs/TRAINING_GUIDE.md) for formats and prerequisites.
+
 **Implementation**: All phases are implemented as reusable modules in `src/lib/` with factory functions for flexible composition:
 
 ```python

@@ -374,7 +374,7 @@ class PipelineTrainer(nn.Module):
 
 def create_pipeline(
     backbone: nn.Module,
-    config: PipelineConfig = None,
+    config: PipelineConfig | None = None,
 ) -> Tuple[DetectionRestorationClassificationPipeline, PipelineTrainer]:
     """
     Factory function to create complete pipeline.

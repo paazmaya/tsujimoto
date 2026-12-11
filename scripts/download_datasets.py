@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 class DatasetInfo:
     """Information about available datasets."""
 
-    DATASETS: Dict[str, Dict[str, str]] = {
+    DATASETS: Dict[str, Dict[str, str | int]] = {
         "etl6": {
             "name": "ETL6",
             "description": "Numerals (0-9), Katakana, symbols",
@@ -272,6 +272,7 @@ def interactive_mode(dataset_dir: Path) -> List[str]:
     Returns:
         List of selected dataset names
     """
+    del dataset_dir
     print_dataset_info()
     logger.info("Select datasets to download:")
     logger.info("  1. ETL6 (numerals, katakana, symbols) - ~37 MB")
@@ -389,7 +390,7 @@ def main() -> int:
             if download_path.exists() and not args.force:
                 logger.info(f"✓ {dataset_info['file']} already downloaded")
             else:
-                if not download_file(dataset_info["url"], download_path):
+                if not download_file(str(dataset_info["url"]), download_path):
                     logger.error(f"Failed to download {dataset_name}")
                     failed_count += 1
                     continue

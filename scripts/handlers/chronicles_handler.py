@@ -55,6 +55,7 @@ class ChroniclesOCRHandler(DatasetFormatHandler):
         Returns:
             Path to dataset directory
         """
+        del force
         logger.info("Chronicles-OCR download handled by download_research_datasets.py")
         logger.info("Dataset is downloaded from Hugging Face: VirtualLUO/Chronicles-OCR")
         dataset_path = output_dir / "chronicles_ocr"

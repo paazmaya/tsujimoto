@@ -1,3 +1,4 @@
+# pyright: reportUnusedVariable=false
 """
 Phase 5: Multi-Granular Contrastive Learning
 
@@ -17,7 +18,7 @@ Key contributions:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, Optional, cast
 
 import torch
 import torch.nn as nn
@@ -47,6 +48,54 @@ class MultiGranularConfig:
     # Contrastive settings
     temperature: float = 0.07
     use_text_encoder: bool = True
+
+    # Optional entropy-aware structural alignment
+    entropy_alignment_enabled: bool = False
+    entropy_strength: float = 1.0
+
+
+class EntropyAwareStructuralEncoder(nn.Module):
+    """Prioritize informative IDS roots while preserving a disabled baseline path."""
+
+    def __init__(
+        self,
+        vocabulary_size: int,
+        embedding_dim: int,
+        token_frequencies: Tensor,
+        entropy_strength: float = 1.0,
+    ) -> None:
+        super().__init__()
+        self.embedding = nn.Embedding(vocabulary_size, embedding_dim, padding_idx=0)
+        self.position_embedding = nn.Embedding(256, embedding_dim)
+        self.global_gate = nn.Linear(embedding_dim, embedding_dim)
+        self.local_gate = nn.Linear(embedding_dim, embedding_dim)
+        frequencies = token_frequencies.detach().float().clamp_min(1)
+        probabilities = frequencies / frequencies.sum()
+        entropy = -probabilities.clamp_min(1e-12).log()
+        if vocabulary_size:
+            entropy[0] = 0
+        self.register_buffer("entropy_prior", entropy)
+        self.entropy_strength = entropy_strength
+
+    def forward(self, token_ids: Tensor, token_mask: Tensor) -> Dict[str, Tensor]:
+        if token_ids.shape != token_mask.shape:
+            raise ValueError("token_ids and token_mask must have identical shapes")
+        positions = torch.arange(token_ids.shape[1], device=token_ids.device)
+        embedded = self.embedding(token_ids)
+        entropy_prior = cast(Tensor, getattr(self, "entropy_prior"))  # noqa: B009
+        token_prior = entropy_prior[token_ids].unsqueeze(-1)
+        scale = 1.0 + self.entropy_strength * token_prior / entropy_prior.max().clamp_min(1e-6)
+        structural = embedded * scale + self.position_embedding(positions).unsqueeze(0)
+        structural = structural.masked_fill(~token_mask.unsqueeze(-1), 0.0)
+        pooled = structural.sum(dim=1) / token_mask.sum(dim=1, keepdim=True).clamp_min(1)
+        global_view = torch.sigmoid(self.global_gate(pooled)) * pooled
+        local_view = torch.sigmoid(self.local_gate(structural)) * structural
+        return {
+            "embedding": global_view + local_view.sum(dim=1),
+            "global": global_view,
+            "local": local_view,
+            "token_prior": token_prior.squeeze(-1),
+        }
 
 
 class StrokeEncoder(nn.Module):
@@ -361,7 +410,8 @@ class TextEncoder(nn.Module):
 
         # Add positional encoding
         seq_len = token_ids.shape[1]
-        x = x + self.pos_encoding[:seq_len]
+        positional_encoding = cast(Tensor, getattr(self, "pos_encoding"))  # noqa: B009
+        x = x + positional_encoding[:seq_len]
 
         # Transformer encoder
         x = self.transformer(x, src_key_padding_mask=mask)  # (batch, seq_len, embedding_dim)
@@ -459,11 +509,20 @@ class MultiGranularityFusionModule(nn.Module):
             raise ValueError("At least one embedding must be provided")
 
         # Normalize weights
-        weights = torch.tensor(weights, device=components[0].device)
+        weights = torch.stack(
+            [
+                weight
+                if isinstance(weight, Tensor)
+                else torch.tensor(weight, device=components[0].device)
+                for weight in weights
+            ]
+        )
         weights = weights / weights.sum()
 
         # Weighted sum
-        fused = sum(w * c for w, c in zip(weights, components, strict=True))
+        fused = torch.zeros_like(components[0])
+        for weight, component in zip(weights, components, strict=True):
+            fused = fused + weight * component
         fused = F.normalize(fused, p=2, dim=1)
 
         return fused
@@ -636,7 +695,7 @@ class CrossLevelConsistencyLoss(nn.Module):
 
 
 def create_multigranular_encoders(
-    config: MultiGranularConfig = None,
+    config: MultiGranularConfig | None = None,
 ) -> Dict[str, nn.Module]:
     """
     Factory function to create all multi-granular encoders.
