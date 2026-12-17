@@ -24,8 +24,10 @@ class CharacterStructureProvider:
             raise ValueError("Structure JSON must contain a 'characters' object")
         self.characters: dict[str, list[str]] = {}
         for character, tokens in entries.items():
-            if not isinstance(character, str) or not isinstance(tokens, Sequence) or isinstance(
-                tokens, (str, bytes)
+            if (
+                not isinstance(character, str)
+                or not isinstance(tokens, Sequence)
+                or isinstance(tokens, (str, bytes))
             ):
                 raise ValueError(f"Invalid structure entry for {character!r}")
             normalized = [str(token) for token in tokens]
@@ -42,14 +44,19 @@ class CharacterStructureProvider:
         if missing:
             raise ValueError(f"Missing structure entries for mapped characters: {sorted(missing)}")
         vocabulary = sorted({token for tokens in self.characters.values() for token in tokens})
-        self.token_to_id = {"<pad>": 0, **{token: index + 1 for index, token in enumerate(vocabulary)}}
+        self.token_to_id = {
+            "<pad>": 0,
+            **{token: index + 1 for index, token in enumerate(vocabulary)},
+        }
         self.id_to_token = {value: key for key, value in self.token_to_id.items()}
 
     @property
     def vocab_size(self) -> int:
         return len(self.token_to_id)
 
-    def encode(self, characters: Sequence[str], max_length: int | None = None) -> tuple[Tensor, Tensor]:
+    def encode(
+        self, characters: Sequence[str], max_length: int | None = None
+    ) -> tuple[Tensor, Tensor]:
         lengths = [len(self.characters[character]) for character in characters]
         sequence_length = max_length or max(lengths)
         tokens = torch.zeros(len(characters), sequence_length, dtype=torch.long)

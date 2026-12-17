@@ -30,14 +30,14 @@ try:
     import albumentations  # noqa: F401
 
     ALBUMENTATIONS_AVAILABLE = True
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     ALBUMENTATIONS_AVAILABLE = False
 
 try:
     import kornia as K  # noqa: N812
 
     KORNIA_AVAILABLE = True
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     KORNIA_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
@@ -352,9 +352,9 @@ class SealOverlay(nn.Module):
             dist = torch.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
 
             # Seal is typically red/dark
-            outer = torch.exp(-((dist - radius) / max(radius / 6, 1.0)) ** 2)
-            inner = torch.exp(-((dist - radius * 0.72) / max(radius / 10, 1.0)) ** 2)
-            stamp_fill = torch.exp(-(dist / max(radius * 0.55, 1.0)) ** 4) * 0.12
+            outer = torch.exp(-(((dist - radius) / max(radius / 6, 1.0)) ** 2))
+            inner = torch.exp(-(((dist - radius * 0.72) / max(radius / 10, 1.0)) ** 2))
+            stamp_fill = torch.exp(-((dist / max(radius * 0.55, 1.0)) ** 4)) * 0.12
             seal_mask = (0.7 * outer + 0.35 * inner + stamp_fill).clamp_max(1.0)
             seal_mask = seal_mask.unsqueeze(0).unsqueeze(0)
 

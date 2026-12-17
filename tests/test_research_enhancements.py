@@ -28,9 +28,7 @@ from src.lib.trajectory_processing import TrajectoryLRUClassifier, TrajectoryLRU
 
 
 def test_prototype_bank_preserves_single_prototype_ranking():
-    embeddings = torch.tensor(
-        [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.1, 0.9]], dtype=torch.float32
-    )
+    embeddings = torch.tensor([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0], [0.1, 0.9]], dtype=torch.float32)
     labels = torch.tensor([0, 0, 1, 1])
     bank = PrototypeBank(2, 2, 1).fit(embeddings, labels)
 

@@ -113,15 +113,17 @@ def _deterministic_kmeans(embeddings: Tensor, clusters: int, iterations: int) ->
 
     centers = [embeddings[0]]
     for _ in range(1, clusters):
-        distances = torch.stack(
-            [(embeddings - center).square().sum(dim=1) for center in centers], dim=0
-        ).min(dim=0).values
+        distances = (
+            torch.stack([(embeddings - center).square().sum(dim=1) for center in centers], dim=0)
+            .min(dim=0)
+            .values
+        )
         centers.append(embeddings[int(distances.argmax())])
     centers_tensor = torch.stack(centers)
 
     for _ in range(iterations):
-        assignments = (embeddings[:, None] - centers_tensor[None, :]).square().sum(dim=2).argmin(
-            dim=1
+        assignments = (
+            (embeddings[:, None] - centers_tensor[None, :]).square().sum(dim=2).argmin(dim=1)
         )
         updated = centers_tensor.clone()
         for cluster_index in range(clusters):
@@ -394,7 +396,7 @@ class CoarseToFineRetriever(nn.Module):
             import importlib.util
 
             self.faiss_available = importlib.util.find_spec("faiss") is not None
-        except ImportError:
+        except ImportError:  # pragma: no cover - optional FAISS integration
             self.faiss_available = False
             logger.warning("FAISS not available, using torch similarity search")
 

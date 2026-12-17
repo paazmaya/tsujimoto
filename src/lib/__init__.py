@@ -15,7 +15,7 @@ Provides reusable components for:
 # Try to import each module, but don't fail if some are missing (for selective use)
 try:
     from .checkpoint import CheckpointManager, setup_checkpoint_arguments
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -28,7 +28,7 @@ try:
         RNNConfig,
         ViTConfig,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -50,12 +50,12 @@ try:
         quantize_tensor_to_q8,
         save_model_with_metadata,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .logging_utils import setup_logger, suppress_warnings
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -65,7 +65,7 @@ try:
         test_onnx_inference,
         validate_onnx_model,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -75,7 +75,7 @@ try:
         load_config_from_json,
         save_config,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -85,7 +85,7 @@ try:
         get_system_info,
         verify_and_setup_gpu,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -97,42 +97,42 @@ try:
         save_training_history,
         save_training_results,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .lightning_module import KanjiRecognitionLightningModule
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .lightning_trainer import LightningTrainer, create_trainer
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .datasets import KanjiDatasetLoader, ResearchDatasetLoader, create_dataset_loader
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .dataset_router import DatasetRouter, create_dataset_loaders
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .cli import create_app, main_app
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .hub import HubModelManager, create_hub_manager
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .optimization_advanced import ModelOptimizer, create_optimizer
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -143,7 +143,7 @@ try:
         create_distributed_trainer,
         create_experiment_tracker,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -153,7 +153,7 @@ try:
         create_documentation_generator,
         create_model_card_generator,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 # New modules added in consolidation
@@ -162,7 +162,7 @@ try:
         CharacterMappingGenerator,
         JISConverter,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -171,12 +171,12 @@ try:
         DatasetMetadataManager,
         RootMetadataGenerator,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
     from .model_export import ModelExporter
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 try:
@@ -184,7 +184,7 @@ try:
         ONNXModelAnalyzer,
         PoolingComparisonAnalyzer,
     )
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     pass
 
 __all__ = [

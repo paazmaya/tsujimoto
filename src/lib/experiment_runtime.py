@@ -141,19 +141,13 @@ def move_batch_to_device(batch: EvaluationBatch, device: str | torch.device) -> 
             else None
         ),
         reference_images=(
-            batch.reference_images.to(destination)
-            if batch.reference_images is not None
-            else None
+            batch.reference_images.to(destination) if batch.reference_images is not None else None
         ),
         structure_tokens=(
-            batch.structure_tokens.to(destination)
-            if batch.structure_tokens is not None
-            else None
+            batch.structure_tokens.to(destination) if batch.structure_tokens is not None else None
         ),
         structure_mask=(
-            batch.structure_mask.to(destination)
-            if batch.structure_mask is not None
-            else None
+            batch.structure_mask.to(destination) if batch.structure_mask is not None else None
         ),
         metadata=batch.metadata,
     )
@@ -185,12 +179,8 @@ class ClassificationMetrics:
             detached_labels[predictions == detached_labels],
             minlength=self.num_classes,
         )
-        self.predicted_positive += torch.bincount(
-            predictions, minlength=self.num_classes
-        )
-        self.actual_positive += torch.bincount(
-            detached_labels, minlength=self.num_classes
-        )
+        self.predicted_positive += torch.bincount(predictions, minlength=self.num_classes)
+        self.actual_positive += torch.bincount(detached_labels, minlength=self.num_classes)
         self.total += detached_labels.numel()
 
     def compute(self) -> dict[str, float]:
@@ -198,9 +188,9 @@ class ClassificationMetrics:
             raise ValueError("Cannot compute metrics without samples")
         present = self.actual_positive > 0
         recall = torch.where(
-            present, self.true_positive / self.actual_positive.clamp_min(1), torch.zeros_like(
-                self.true_positive, dtype=torch.float64
-            )
+            present,
+            self.true_positive / self.actual_positive.clamp_min(1),
+            torch.zeros_like(self.true_positive, dtype=torch.float64),
         )
         precision = self.true_positive / self.predicted_positive.clamp_min(1)
         f1 = torch.where(
@@ -272,15 +262,12 @@ def build_run_manifest(
         git_executable = shutil.which("git")
         if git_executable is None:
             raise FileNotFoundError("git")
-        revision = (
-            subprocess.check_output(  # noqa: S603 - executable is resolved by shutil.which
-                [git_executable, "rev-parse", "HEAD"],
-                cwd=Path(__file__).parents[2],
-                stderr=subprocess.DEVNULL,
-                text=True,
-            )
-            .strip()
-        )
+        revision = subprocess.check_output(  # noqa: S603 - executable is resolved by shutil.which
+            [git_executable, "rev-parse", "HEAD"],
+            cwd=Path(__file__).parents[2],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except (OSError, subprocess.CalledProcessError):
         revision = None
     serialized_config = config.model_dump(mode="json") if hasattr(config, "model_dump") else config

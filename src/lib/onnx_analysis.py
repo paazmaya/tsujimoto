@@ -24,7 +24,7 @@ try:
     import onnx
 
     ONNX_AVAILABLE = importlib.util.find_spec("onnx") is not None
-except ImportError:
+except ImportError:  # pragma: no cover - optional ONNX integration
     ONNX_AVAILABLE = False
     logger.warning("ONNX not available. Install with: pip install onnx")
 

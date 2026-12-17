@@ -73,9 +73,7 @@ class ResearchDataset(KanjiDataset):
             "images": image,
             "labels": label,
             "trajectories": torch.as_tensor(self.trajectories[index], dtype=torch.float32),
-            "trajectory_lengths": torch.tensor(
-                self.trajectory_lengths[index], dtype=torch.long
-            ),
+            "trajectory_lengths": torch.tensor(self.trajectory_lengths[index], dtype=torch.long),
         }
 
 
@@ -182,13 +180,9 @@ class _ChunkDatasetLoader:
             data["X"][selected],
             data["y"][selected],
             image_size=self.image_size,
-            trajectories=(
-                data["trajectories"][selected] if "trajectories" in data else None
-            ),
+            trajectories=(data["trajectories"][selected] if "trajectories" in data else None),
             trajectory_lengths=(
-                data["trajectory_lengths"][selected]
-                if "trajectory_lengths" in data
-                else None
+                data["trajectory_lengths"][selected] if "trajectory_lengths" in data else None
             ),
         )
         if shuffle is None:
@@ -292,4 +286,3 @@ def _array_to_tensor(array: np.ndarray, image_size: int | None) -> torch.Tensor:
     if value.ndim != 3:
         raise ValueError(f"Expected image with 2 or 3 dimensions, got {value.shape}")
     return _image_to_tensor(torch.from_numpy(value), image_size)
-

@@ -30,8 +30,6 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.lib.dataset_handlers import PreprocessingConfig
-
 from scripts.handlers import (
     ChroniclesOCRHandler,
     DKDSHandler,
@@ -40,6 +38,7 @@ from scripts.handlers import (
     MegaHan97KHandler,
     StrokeDatabaseHandler,
 )
+from src.lib.dataset_handlers import PreprocessingConfig
 from src.lib.logging_utils import setup_logger
 
 logger = setup_logger(__name__)
@@ -243,9 +242,7 @@ class ResearchDatasetProcessor:
             chunk_file = output_dataset_dir / f"{dataset_name}_chunk_{chunk_idx:03d}.npz"
             chunk_trajectories = trajectory_chunks[chunk_idx]
             if chunk_trajectories and all(item is not None for item in chunk_trajectories):
-                lengths = np.array(
-                    [len(item) for item in chunk_trajectories], dtype=np.int64
-                )
+                lengths = np.array([len(item) for item in chunk_trajectories], dtype=np.int64)
                 max_points = int(lengths.max())
                 padded = np.zeros(
                     (len(chunk_trajectories), max_points, 3),
@@ -285,11 +282,7 @@ class ResearchDatasetProcessor:
             "num_chunks": len(x_chunks),
             "has_trajectories": bool(
                 trajectory_chunks
-                and all(
-                    item is not None
-                    for chunk in trajectory_chunks
-                    for item in chunk
-                )
+                and all(item is not None for chunk in trajectory_chunks for item in chunk)
             ),
             "chunk_files": [f"{dataset_name}_chunk_{i:03d}.npz" for i in range(len(x_chunks))],
         }

@@ -53,11 +53,7 @@ def run_experiment(
     if config.font_alignment_weight > 0 and "font_mmd" not in enhancements:
         config.font_alignment_weight = 0
 
-    structure = (
-        CharacterStructureProvider(config.structure_path)
-        if config.structure_path
-        else None
-    )
+    structure = CharacterStructureProvider(config.structure_path) if config.structure_path else None
     needs_structure = bool(enhancements & {"entropy_structure", "radical_verification"})
     if needs_structure and structure is None:
         raise ValueError("Entropy/radical enhancements require --structure-path")
@@ -184,7 +180,9 @@ def run_experiment(
         "trainable_parameters": sum(
             parameter.numel() for parameter in model.parameters() if parameter.requires_grad
         ),
-        "checkpoint_bytes": sum(path.stat().st_size for path in (run_dir / "checkpoints").glob("*")),
+        "checkpoint_bytes": sum(
+            path.stat().st_size for path in (run_dir / "checkpoints").glob("*")
+        ),
         "config": config.model_dump(mode="json"),
     }
     write_json(run_dir / "summary.json", summary)
@@ -198,9 +196,9 @@ def _build_backbone(config: ExperimentConfig, device: torch.device) -> nn.Module
             config.num_classes, input_channels=1, image_size=config.image_size
         ).to(device)
     if config.backbone == "hiercode":
-        return HierCodeNet(
-            config.num_classes, input_channels=1, image_size=config.image_size
-        ).to(device)
+        return HierCodeNet(config.num_classes, input_channels=1, image_size=config.image_size).to(
+            device
+        )
     if config.backbone == "vit":
         return KanjiViT(
             config.num_classes,
@@ -317,9 +315,7 @@ def _evaluate_prototypes(
     if not available:
         raise RuntimeError("Prototype evaluation did not collect any embeddings")
     embedding_dim = available[0].shape[1]
-    bank = PrototypeBank(
-        config.num_classes, embedding_dim, config.prototypes_per_class
-    )
+    bank = PrototypeBank(config.num_classes, embedding_dim, config.prototypes_per_class)
     padded_embeddings = torch.cat(available)
     padded_labels = torch.cat(
         [
@@ -381,7 +377,9 @@ def _evaluate_profiles(
             if profile in {"seal", "seal_overlay"}:
                 batch.images = seal_pipeline(batch.images, severity=config.seal_severity_max)
             output = normalize_model_output(
-                model(batch) if bool(getattr(model, "expects_evaluation_batch", False)) else model(batch.images)
+                model(batch)
+                if bool(getattr(model, "expects_evaluation_batch", False))
+                else model(batch.images)
             )
             metrics.update(output.logits, batch.labels)
         results[profile] = metrics.compute()
@@ -407,15 +405,15 @@ def _measure_latency(
 
     for _ in range(warmup):
         callable_model()
-    if device.type == "cuda":
+    if device.type == "cuda":  # pragma: no cover - accelerator synchronization
         torch.cuda.synchronize()
-    elif device.type == "mps":
+    elif device.type == "mps":  # pragma: no cover - accelerator synchronization
         torch.mps.synchronize()
     started = time.perf_counter()
     for _ in range(runs):
         callable_model()
-    if device.type == "cuda":
+    if device.type == "cuda":  # pragma: no cover - accelerator synchronization
         torch.cuda.synchronize()
-    elif device.type == "mps":
+    elif device.type == "mps":  # pragma: no cover - accelerator synchronization
         torch.mps.synchronize()
     return (time.perf_counter() - started) * 1000 / runs

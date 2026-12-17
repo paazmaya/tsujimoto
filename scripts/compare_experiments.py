@@ -25,7 +25,9 @@ def compare(
     fingerprints = {(item["dataset"], item["split_fingerprint"]) for item in summaries}
     if len(fingerprints) != 1:
         raise ValueError("Cannot compare runs from different datasets or split fingerprints")
-    by_name = {item.get("run_name") or Path(item["config"]["results_dir"]).name: item for item in summaries}
+    by_name = {
+        item.get("run_name") or Path(item["config"]["results_dir"]).name: item for item in summaries
+    }
     baseline_name = baseline or next(iter(by_name))
     if baseline_name not in by_name:
         raise ValueError(f"Unknown baseline run: {baseline_name}")

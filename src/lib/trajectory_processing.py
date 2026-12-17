@@ -391,18 +391,13 @@ class SlidingWindowPathSignature(nn.Module):
             segment_lengths = active_increments.norm(dim=-1)
             path_length = segment_lengths.sum(dim=1)
             cross = (
-                (
-                    point_window[:, :-1, 0] * point_window[:, 1:, 1]
-                    - point_window[:, :-1, 1] * point_window[:, 1:, 0]
-                )
-                * pen_down
-            )
+                point_window[:, :-1, 0] * point_window[:, 1:, 1]
+                - point_window[:, :-1, 1] * point_window[:, 1:, 0]
+            ) * pen_down
             features[:, start, 0] = displacement.norm(dim=1)
             features[:, start, 1] = path_length
             features[:, start, 2] = cross.abs().sum(dim=1)
-            features[:, start, 3] = (
-                features[:, start, 0] / path_length.clamp_min(1e-6)
-            )
+            features[:, start, 3] = features[:, start, 0] / path_length.clamp_min(1e-6)
             features[:, start, 4] = segment_lengths.std(dim=1, unbiased=False)
             valid[:, start] = (lengths > start) & (pen_down.sum(dim=1) > 0)
         return features, valid
@@ -497,9 +492,7 @@ class TrajectoryLRUClassifier(nn.Module):
         image_feature_dim: int = 512,
     ) -> None:
         super().__init__()
-        self.trajectory_encoder = TrajectoryLRUEncoder(
-            embedding_dim=trajectory_embedding_dim
-        )
+        self.trajectory_encoder = TrajectoryLRUEncoder(embedding_dim=trajectory_embedding_dim)
         self.image_backbone = image_backbone
         self.image_projection = (
             nn.Linear(image_feature_dim, trajectory_embedding_dim)
@@ -512,9 +505,7 @@ class TrajectoryLRUClassifier(nn.Module):
     def forward(self, batch):
         if batch.trajectories is None or batch.trajectory_lengths is None:
             raise ValueError("LRU trajectory training requires real trajectory data")
-        trajectory_features = self.trajectory_encoder(
-            batch.trajectories, batch.trajectory_lengths
-        )
+        trajectory_features = self.trajectory_encoder(batch.trajectories, batch.trajectory_lengths)
         if self.image_backbone is not None and self.image_projection is not None:
             if hasattr(self.image_backbone, "forward_features"):
                 feature_projection = cast(

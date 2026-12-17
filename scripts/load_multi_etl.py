@@ -215,9 +215,7 @@ def main_example():
     x, y, metadata = load_etl_dataset("dataset/processed/kanji_etl89_combined")
 
     # Method 2: Load specific single dataset
-    x_single, y_single, meta_single = load_etl_dataset(
-        "dataset/processed", dataset_name="etl9g"
-    )
+    x_single, y_single, meta_single = load_etl_dataset("dataset/processed", dataset_name="etl9g")
     _, _, _ = x, y, metadata
     _, _, _ = x_single, y_single, meta_single
 

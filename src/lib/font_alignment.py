@@ -31,7 +31,9 @@ class MMDLoss(nn.Module):
             raise ValueError("MMD source and target feature shapes must match")
         source = source.flatten(1)
         target = target.flatten(1)
-        distance = torch.cdist(torch.cat((source, target), dim=0), torch.cat((source, target), dim=0))
+        distance = torch.cdist(
+            torch.cat((source, target), dim=0), torch.cat((source, target), dim=0)
+        )
         nonzero = distance[distance > 0]
         base_scale = nonzero.median() if nonzero.numel() else source.new_tensor(1.0)
         kernels = [
@@ -125,9 +127,7 @@ class FontAlignmentClassifier(nn.Module):
         if batch.reference_images is None:
             return ModelOutput(logits=logits)
         features = self._features(self._project_features(batch.images))
-        reference_features = self._features(
-            self._project_features(batch.reference_images)
-        )
+        reference_features = self._features(self._project_features(batch.reference_images))
         return ModelOutput(
             logits=logits,
             embeddings=features,

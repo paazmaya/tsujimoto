@@ -831,7 +831,9 @@ class HierCodeHiGITATrainer(BaseModelTrainer):
 
         if isinstance(outputs, tuple) and len(outputs) == 2:
             main_output, aux_output = outputs
-            if not isinstance(main_output, torch.Tensor) or not isinstance(aux_output, torch.Tensor):
+            if not isinstance(main_output, torch.Tensor) or not isinstance(
+                aux_output, torch.Tensor
+            ):
                 raise TypeError("Auxiliary outputs must be tensors")
             main_loss = self.loss_fn(main_output, labels)
             aux_loss = self.loss_fn(aux_output, labels)

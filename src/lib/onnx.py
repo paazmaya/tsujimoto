@@ -19,11 +19,11 @@ try:
 
     try:
         import onnxruntime
-    except ImportError:
+    except ImportError:  # pragma: no cover - optional integration
         import onnxruntime_gpu as onnxruntime  # type: ignore
 
     ONNX_AVAILABLE = True
-except ImportError:
+except ImportError:  # pragma: no cover - optional integration
     ONNX_AVAILABLE = False
     logger.warning("ONNX libraries not available. Install with: pip install onnx onnxruntime")
 

@@ -213,9 +213,7 @@ class _TransformerBlock(nn.Module):
     def __init__(self, dim: int, num_heads: int, mlp_dim: int, dropout: float) -> None:
         super().__init__()
         self.norm1 = nn.LayerNorm(dim)
-        self.attention = nn.MultiheadAttention(
-            dim, num_heads, dropout=dropout, batch_first=True
-        )
+        self.attention = nn.MultiheadAttention(dim, num_heads, dropout=dropout, batch_first=True)
         self.norm2 = nn.LayerNorm(dim)
         self.mlp = nn.Sequential(
             nn.Linear(dim, mlp_dim),
@@ -249,9 +247,7 @@ class KanjiViT(nn.Module):
         super().__init__()
         assert image_size % patch_size == 0, "image_size must be divisible by patch_size"
         num_patches = (image_size // patch_size) ** 2
-        self.patch_embed = nn.Conv2d(
-            input_channels, dim, kernel_size=patch_size, stride=patch_size
-        )
+        self.patch_embed = nn.Conv2d(input_channels, dim, kernel_size=patch_size, stride=patch_size)
         self.class_token = nn.Parameter(torch.zeros(1, 1, dim))
         self.position_embedding = nn.Parameter(torch.zeros(1, num_patches + 1, dim))
         self.dropout = nn.Dropout(dropout)
@@ -274,4 +270,3 @@ class KanjiViT(nn.Module):
 
     def forward(self, x: Tensor) -> Tensor:
         return self.classifier(self.forward_features(x))
-

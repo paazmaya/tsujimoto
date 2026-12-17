@@ -280,7 +280,7 @@ class ModelExporter:
 
         try:
             from safetensors.torch import save_file
-        except ImportError as e:
+        except ImportError as e:  # pragma: no cover - optional SafeTensors integration
             logger.error(f"✗ SafeTensors not installed: {e}")
             logger.info("   Install with: pip install safetensors")
             raise

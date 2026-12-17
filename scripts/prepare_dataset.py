@@ -908,9 +908,7 @@ Examples:
 
     # Create root metadata.json for training scripts
     combined_metadata_path = (
-        output_dir / combined_dataset_name / "metadata.json"
-        if combined_dataset_name
-        else None
+        output_dir / combined_dataset_name / "metadata.json" if combined_dataset_name else None
     )
     if combined_dataset_name and combined_metadata_path and combined_metadata_path.exists():
         try:
