@@ -23,20 +23,21 @@ permissions: {}
 jobs:
   test-and-quality:
     name: Everything
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       actions: read
       contents: read
       security-events: write
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: Checkout code
         uses: chainguard-actions/actions-checkout@37298d8de412b35988dd165ffae45f45b329d365 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: TruffleHog OSS
@@ -48,7 +49,7 @@ jobs:
           extra_args: --debug --only-verified
 
       - name: Set up Python
-        uses: chainguard-actions/actions-setup-python@54626a9f20a67b48c7f84a1362272e3a2e22000c # v7.1.0
+        uses: chainguard-actions/actions-setup-python@0da0320881f1ca4ae313c5c241535edf62047a40 # v7.1.0
         with:
           python-version-file: ".python-version"
 

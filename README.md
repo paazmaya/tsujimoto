@@ -1,8 +1,14 @@
-# Tsujimoto - Kanji Recognition Training
+# tsujimoto (辻本) - Kanji Recognition Training
 
 [![Test and Quality](https://github.com/paazmaya/tsujimoto/actions/workflows/test-and-quality.yml/badge.svg)](https://github.com/paazmaya/tsujimoto/actions/workflows/test-and-quality.yml)
 
 This project trains multiple neural network architectures for Japanese kanji character recognition using the expanded ETL6-9 dataset (4,154 classes, 934,622 samples - 53% more data than ETL9G alone).
+
+## Background for the project name
+
+The Japanese family name `tsujimoto` (辻本) gives the project its Japanese-language identity. It follows the creator's practice of naming open-source tools after Japanese and Ryukyuan people, places, and cultural concepts.
+
+[Read more about the creator's interest in Japanese and Ryukyuan culture and martial arts at `karatejukka.fi`.](https://karatejukka.fi)
 
 ## 📚 Documentation
 
@@ -1384,3 +1390,11 @@ A: `uv` provides isolated, reproducible environments with locked dependency vers
 - **GPU**: NVIDIA GPU with CUDA 11.8+ recommended
 - **RAM**: 8+ GB (16+ GB recommended)
 - **Storage**: 15+ GB free space
+
+## Version history
+
+[Changes happening across different versions and upcoming changes are tracked in the `CHANGELOG.md` file.](CHANGELOG.md)
+
+## License
+
+Licensed under [the MIT license](LICENSE).
