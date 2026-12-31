@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: TruffleHog OSS
-        uses: chainguard-actions/trufflesecurity-trufflehog@37c48063e8e4c01c8bcf36462ad7ec927638416d # v3.99.8
+        uses: trufflesecurity/trufflehog@bcfcf73aaf4759d4dadc2783177c245a02792318 # v3.97.0
         with:
           path: ./
           base: ${{ github.event.repository.default_branch }}
