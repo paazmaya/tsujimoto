@@ -76,7 +76,7 @@ jobs:
           path: coverage.xml
 
       - name: Initialize CodeQL
-        uses: chainguard-actions/github-codeql-action/init@e4969b640f7a67163769dc6d910d19032366881b # v4.39.3
+        uses: github/codeql-action/init@db488ddef3bf6cb639b32c2e9a7c0a7ea8271d28 # v4.37.8
         with:
           languages: "python"
 
